@@ -10,6 +10,7 @@ from flask import Flask, current_app, g, redirect, request, session
 from pydantic import ValidationError
 
 from . import fixtures, google_connection, health
+from .calendar import get_calendar_busy
 from .contracts import CalendarRange, DateRange
 from .db import migrate, transaction
 from .oauth import TokenVault
@@ -113,7 +114,7 @@ def create_app(overrides: dict | None = None) -> Flask:
             google_connection.capabilities(g.user_id)
             if g.mode == "live"
             else (
-                {"steps": True, "sleep": True},
+                {"steps": True, "sleep": True, "calendar": True},
                 False,
             )
         )
@@ -181,11 +182,17 @@ def create_app(overrides: dict | None = None) -> Flask:
     @app.get("/api/v1/calendar/busy")
     def calendar_busy():
         query = request.args.to_dict()
-        scenario = query.pop("scenario", "busy")
+        scenario = query.pop("scenario", "busy") if g.mode == "demo" else None
         window = CalendarRange.model_validate(query)
-        if g.mode == "demo" and scenario in {"busy", "empty", "denied"}:
+        if g.mode == "demo":
+            if scenario not in {"busy", "empty", "denied"}:
+                return api_error("invalid_scenario", "Choose a known demo calendar scenario.", 400)
             return fixtures.calendar_busy(window, today(), scenario=scenario)
-        return api_error("calendar_unavailable", "Calendar availability is unavailable.", 503)
+        if not g.user_id:
+            return api_error(
+                "not_connected", "Connect Google to retrieve calendar availability.", 401
+            )
+        return get_calendar_busy(g.user_id, window.start_date, window.end_date, window.timezone)
 
     @app.get("/api/v1/healthz")
     def healthcheck():

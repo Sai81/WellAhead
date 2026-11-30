@@ -9,7 +9,7 @@ export type Session = {
   timezone: string
   google_configured: boolean
   can_refresh: boolean
-  capabilities: Record<Metric, boolean>
+  capabilities: Record<Metric | 'calendar', boolean>
 }
 
 export type HealthDays = {

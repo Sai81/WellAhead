@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, offsetDate, write, type CalendarBusy, type HealthDays, type Session } from './api'
+import { api, offsetDate, write, type HealthDays, type Session } from './api'
+import { CalendarPanel } from './CalendarPanel'
 
 function healthWindow(session: Session) {
   return { start_date: offsetDate(session.today, -21), end_date: session.today }
@@ -8,7 +9,6 @@ function healthWindow(session: Session) {
 export function App() {
   const [session, setSession] = useState<Session>()
   const [health, setHealth] = useState<HealthDays>()
-  const [calendar, setCalendar] = useState<CalendarBusy>()
   const [error, setError] = useState(() => new URLSearchParams(location.search).has('connection')
     ? 'Google connection did not complete. Check your account and try again.' : '')
   const [pending, setPending] = useState(false)
@@ -22,15 +22,8 @@ export function App() {
         setSession(info)
         if (!info.connected) return
         const healthQuery = new URLSearchParams(healthWindow(info))
-        const calendarQuery = new URLSearchParams({
-          start_date: info.today, end_date: offsetDate(info.today, 4), timezone: info.timezone,
-        })
         const days = await api<HealthDays>('/health/days?' + healthQuery)
         if (active) setHealth(days)
-        if (info.mode === 'demo') {
-          const busy = await api<CalendarBusy>('/calendar/busy?' + calendarQuery)
-          if (active) setCalendar(busy)
-        }
       } catch (problem) {
         if (active) setError(problem instanceof Error ? problem.message : 'Could not load WellAhead.')
       }
@@ -75,7 +68,7 @@ export function App() {
     {session?.mode === 'live' && <section>
       <h2>Google connection</h2>
       <p>{session.connected
-        ? `Steps permission: ${session.capabilities.steps ? 'granted' : 'missing'}. Sleep permission: ${session.capabilities.sleep ? 'granted' : 'missing'}.`
+        ? `Steps: ${session.capabilities.steps ? 'granted' : 'missing'}. Sleep: ${session.capabilities.sleep ? 'granted' : 'missing'}. Calendar: ${session.capabilities.calendar ? 'granted' : 'missing'}.`
         : 'Connect an authorized Google account to retrieve your records.'}</p>
       {session.connected && !session.can_refresh && <p>Reconnect to grant offline refresh access.</p>}
       {session.google_configured
@@ -97,11 +90,6 @@ export function App() {
         </tr>)}</tbody>
       </table>
     </section>}
-    {calendar && <section>
-      <h2>Calendar availability</h2>
-      {calendar.busy === null ? <p>Availability unknown.</p> : calendar.busy.length === 0
-        ? <p>No busy periods returned.</p>
-        : <ul>{calendar.busy.map(period => <li key={period.start}>{period.start.slice(0, 10)} · {period.start.slice(11, 16)}–{period.end.slice(11, 16)} ({calendar.timezone})</li>)}</ul>}
-    </section>}
+    {session?.connected && <CalendarPanel session={session} />}
   </main>
 }

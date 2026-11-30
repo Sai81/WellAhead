@@ -79,7 +79,11 @@ def test_google_callback_validates_and_consumes_state_then_stores_encrypted_gran
     assert response.status_code == 303 and "failed" not in response.location
     assert "fictional-access" not in response.headers["Set-Cookie"]
     assert len(exchanges) == 1 and exchanges[0]["code_verifier"]
-    assert browser.get("/api/v1/session").json["capabilities"] == {"steps": True, "sleep": False}
+    assert browser.get("/api/v1/session").json["capabilities"] == {
+        "steps": True,
+        "sleep": False,
+        "calendar": False,
+    }
     assert "connection=failed" in browser.get(callback, query_string=query).location
     assert len(exchanges) == 1
     with transaction(app.config["DATABASE"]) as db:

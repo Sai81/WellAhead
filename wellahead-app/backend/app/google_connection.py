@@ -7,7 +7,14 @@ from flask import current_app, session
 
 from .db import transaction
 from .oauth import OAuthService, TokenVault
-from .provider import ACTIVITY_SCOPE, SLEEP_SCOPE, GoogleClient, ProviderError, scopes_of
+from .provider import (
+    ACTIVITY_SCOPE,
+    CALENDAR_SCOPE,
+    SLEEP_SCOPE,
+    GoogleClient,
+    ProviderError,
+    scopes_of,
+)
 
 
 def database():
@@ -120,16 +127,19 @@ def connection(user_id: str) -> dict:
 
 
 def capabilities(user_id: str | None) -> tuple[dict[str, bool], bool]:
+    empty = {"steps": False, "sleep": False, "calendar": False}
     if not user_id:
-        return {"steps": False, "sleep": False}, False
+        return empty, False
     try:
         token = vault().decrypt(connection(user_id)["encrypted_token"])
     except ProviderError:
-        return {"steps": False, "sleep": False}, False
+        return empty, False
     scopes = scopes_of(token)
-    return {"steps": ACTIVITY_SCOPE in scopes, "sleep": SLEEP_SCOPE in scopes}, bool(
-        token.get("refresh_token")
-    )
+    return {
+        "steps": ACTIVITY_SCOPE in scopes,
+        "sleep": SLEEP_SCOPE in scopes,
+        "calendar": CALENDAR_SCOPE in scopes,
+    }, bool(token.get("refresh_token"))
 
 
 @contextmanager

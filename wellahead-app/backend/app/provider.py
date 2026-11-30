@@ -6,7 +6,8 @@ import httpx
 SOURCE_FAMILY = "users/me/dataSourceFamilies/google-wearables"
 ACTIVITY_SCOPE = "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly"
 SLEEP_SCOPE = "https://www.googleapis.com/auth/googlehealth.sleep.readonly"
-SCOPES = ("openid", ACTIVITY_SCOPE, SLEEP_SCOPE)
+CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.freebusy"
+SCOPES = ("openid", ACTIVITY_SCOPE, SLEEP_SCOPE, CALENDAR_SCOPE)
 
 
 class ProviderError(Exception):

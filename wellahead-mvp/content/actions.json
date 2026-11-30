@@ -1,0 +1,34 @@
+[
+  {
+    "id": "easy_walk_5m",
+    "version": "easy-walk-v1",
+    "family": "easy_walk",
+    "title": "A 5-minute easy walk",
+    "duration_minutes": 5,
+    "guidance_ids": [
+      "cdc-manageable-activity-v1"
+    ],
+    "source_url": "https://www.cdc.gov/physical-activity-basics/adding-adults/index.html",
+    "source_title": "Adding Physical Activity as an Adult | CDC",
+    "review_status": "pending_team_review",
+    "reviewer": null,
+    "reviewed_at": null,
+    "supported_principle": "A small activity selected by a willing adult to match their current ability and available time."
+  },
+  {
+    "id": "easy_walk_10m",
+    "version": "easy-walk-v1",
+    "family": "easy_walk",
+    "title": "A 10-minute easy walk",
+    "duration_minutes": 10,
+    "guidance_ids": [
+      "cdc-manageable-activity-v1"
+    ],
+    "source_url": "https://www.cdc.gov/physical-activity-basics/adding-adults/index.html",
+    "source_title": "Adding Physical Activity as an Adult | CDC",
+    "review_status": "pending_team_review",
+    "reviewer": null,
+    "reviewed_at": null,
+    "supported_principle": "A small activity selected by a willing adult to match their current ability and available time."
+  }
+]

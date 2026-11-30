@@ -1,0 +1,25 @@
+[
+  {
+    "id": "wear_context",
+    "version": "1",
+    "text": "Was your device wear during the recent seven days usual for you?",
+    "answers": [
+      "usual_wear",
+      "less_wear",
+      "unsure",
+      "skip"
+    ]
+  },
+  {
+    "id": "practical_barrier",
+    "version": "1",
+    "text": "What would make a small movement habit practical this week?",
+    "answers": [
+      "busy_week",
+      "evenings_impractical",
+      "no_known_barrier",
+      "unsure",
+      "skip"
+    ]
+  }
+]

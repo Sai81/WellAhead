@@ -1,0 +1,13 @@
+{
+  "rollupDataPoints": [
+    {
+      "civilStartTime": {"date": {"year": 2026, "month": 10, "day": 30}, "time": {}},
+      "civilEndTime": {"date": {"year": 2026, "month": 10, "day": 31}, "time": {}},
+      "steps": {"countSum": "0"}
+    },
+    {
+      "civilStartTime": {"date": {"year": 2026, "month": 10, "day": 31}, "time": {}},
+      "civilEndTime": {"date": {"year": 2026, "month": 11, "day": 1}, "time": {}}
+    }
+  ]
+}

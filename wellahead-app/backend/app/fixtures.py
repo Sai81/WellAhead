@@ -18,10 +18,18 @@ def health_days(window: DateRange, today: date) -> dict:
         "end_date": window.end_date.isoformat(),
         "days": days,
         "streams": {
-            "steps": {"status": "ready", "usable_days": sum(d["steps"] is not None for d in days),
-                      "last_success_at": None, "error_code": None},
-            "sleep": {"status": "ready", "usable_days": len(days),
-                      "last_success_at": None, "error_code": None},
+            "steps": {
+                "status": "ready",
+                "usable_days": sum(d["steps"] is not None for d in days),
+                "last_success_at": None,
+                "error_code": None,
+            },
+            "sleep": {
+                "status": "ready",
+                "usable_days": len(days),
+                "last_success_at": None,
+                "error_code": None,
+            },
         },
     }
 
@@ -32,10 +40,12 @@ def calendar_busy(window: CalendarRange, today: date, *, scenario: str = "busy")
     busy = []
     if scenario == "busy" and window.start_date <= tomorrow < window.end_date:
         for start, end in ((9, 12), (13, 16)):
-            busy.append({
-                "start": datetime.combine(tomorrow, time(start), timezone).isoformat(),
-                "end": datetime.combine(tomorrow, time(end), timezone).isoformat(),
-            })
+            busy.append(
+                {
+                    "start": datetime.combine(tomorrow, time(start), timezone).isoformat(),
+                    "end": datetime.combine(tomorrow, time(end), timezone).isoformat(),
+                }
+            )
     return {
         "mode": "demo",
         "start_date": window.start_date.isoformat(),

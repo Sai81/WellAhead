@@ -5,7 +5,7 @@ setup:
 	cd frontend && npm ci
 
 dev-api:
-	cd backend && uv run --locked flask --app app:create_app run --host 127.0.0.1 --port 8000
+	cd backend && uv run --locked python -m app.dev
 
 dev-web:
 	cd frontend && npm run dev

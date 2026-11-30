@@ -2,15 +2,18 @@ import os
 import secrets
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
-from flask import Flask, current_app, g, request, session
+from flask import Flask, current_app, g, redirect, request, session
 from pydantic import ValidationError
 
-from . import fixtures
+from . import fixtures, google_connection, health
 from .contracts import CalendarRange, DateRange
 from .db import migrate, transaction
+from .oauth import TokenVault
+from .provider import ProviderError
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -35,6 +38,13 @@ def create_app(overrides: dict | None = None) -> Flask:
         DATA_DIR=ROOT / "var",
         TIMEZONE=os.getenv("WELLAHEAD_TIMEZONE", "UTC"),
         SECRET_KEY=os.getenv("FLASK_SECRET_KEY"),
+        GOOGLE_CLIENT_ID=os.getenv("GOOGLE_CLIENT_ID"),
+        GOOGLE_CLIENT_SECRET=os.getenv("GOOGLE_CLIENT_SECRET"),
+        GOOGLE_REDIRECT_URI=os.getenv(
+            "GOOGLE_REDIRECT_URI", "http://localhost:5173/api/v1/google/callback"
+        ),
+        FRONTEND_ORIGIN=os.getenv("WELLAHEAD_FRONTEND_ORIGIN", "http://localhost:5173"),
+        TOKEN_KEY=os.getenv("TOKEN_ENCRYPTION_KEY"),
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         MAX_CONTENT_LENGTH=16 * 1024,
@@ -46,10 +56,14 @@ def create_app(overrides: dict | None = None) -> Flask:
     if mode not in {"live", "demo", "test"}:
         raise ValueError("WELLAHEAD_MODE must be demo, live or test.")
     ZoneInfo(app.config["TIMEZONE"])
+    app.config["SESSION_COOKIE_NAME"] = f"wellahead_{mode}"
+    app.config["SESSION_COOKIE_SECURE"] = urlsplit(app.config["FRONTEND_ORIGIN"]).scheme == "https"
     if not app.secret_key:
         if mode == "live":
             raise ValueError("Set FLASK_SECRET_KEY before starting live mode.")
         app.secret_key = secrets.token_hex(32)
+    if mode == "live" and app.config["TOKEN_KEY"]:
+        TokenVault(app.config["TOKEN_KEY"])
     app.config["DATABASE"] = Path(app.config["DATA_DIR"]) / f"{mode}.db"
     migrate(app.config["DATABASE"])
 
@@ -86,12 +100,57 @@ def create_app(overrides: dict | None = None) -> Flask:
     def invalid_input(_error):
         return api_error("invalid_input", "Check the requested dates or values.", 400)
 
+    @app.errorhandler(ProviderError)
+    def provider_failure(error):
+        codes = {"GOOGLE_NOT_CONFIGURED": 503, "MISSING_SCOPE": 403, "RECONNECT_REQUIRED": 401}
+        return api_error(error.code.lower(), error.message, codes.get(error.code, 502))
+
     @app.get("/api/v1/session")
     def session_info():
         if "csrf_token" not in session:
             session["csrf_token"] = secrets.token_urlsafe(32)
-        return {"mode": g.mode, "connected": bool(g.user_id), "csrf_token": session["csrf_token"],
-                "today": today().isoformat(), "timezone": app.config["TIMEZONE"]}
+        scopes, can_refresh = (
+            google_connection.capabilities(g.user_id)
+            if g.mode == "live"
+            else (
+                {"steps": True, "sleep": True},
+                False,
+            )
+        )
+        return {
+            "mode": g.mode,
+            "connected": bool(g.user_id),
+            "csrf_token": session["csrf_token"],
+            "today": today().isoformat(),
+            "timezone": app.config["TIMEZONE"],
+            "capabilities": scopes,
+            "can_refresh": can_refresh,
+            "google_configured": g.mode == "live" and google_connection.oauth_ready(),
+        }
+
+    @app.post("/api/v1/google/connect")
+    def google_connect():
+        if g.mode != "live":
+            return api_error("demo_mode", "This demo uses synthetic data.", 409)
+        return {"authorization_url": google_connection.begin(g.user_id)}
+
+    @app.get("/api/v1/google/callback")
+    def google_callback():
+        if g.mode != "live":
+            return api_error("demo_mode", "This demo uses synthetic data.", 409)
+        destination = app.config["FRONTEND_ORIGIN"].rstrip("/") + "/"
+        try:
+            google_connection.complete(
+                request.args.get("code", ""),
+                request.args.get("state", ""),
+                denied="error" in request.args,
+            )
+        except ProviderError as error:
+            app.logger.info("Google consent did not complete (%s)", error.code)
+            destination += "?connection=failed"
+        response = redirect(destination, code=303)
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
 
     @app.get("/api/v1/health/days")
     def health_days():
@@ -100,7 +159,24 @@ def create_app(overrides: dict | None = None) -> Flask:
             return api_error("invalid_range", "Use completed local dates.", 400)
         if g.mode == "demo":
             return fixtures.health_days(window, today())
-        return api_error("not_connected", "Connect Google to retrieve your health records.", 401)
+        if not g.user_id:
+            return api_error(
+                "not_connected", "Connect Google to retrieve your health records.", 401
+            )
+        return health.health_days(g.user_id, window.start_date, window.end_date)
+
+    @app.post("/api/v1/health/refresh")
+    def health_refresh():
+        window = DateRange.model_validate(request.get_json())
+        if window.end_date > today():
+            return api_error("invalid_range", "Use completed local dates.", 400)
+        if g.mode == "demo":
+            return fixtures.health_days(window, today())
+        if not g.user_id:
+            return api_error(
+                "not_connected", "Connect Google to retrieve your health records.", 401
+            )
+        return health.refresh_health(g.user_id, window)
 
     @app.get("/api/v1/calendar/busy")
     def calendar_busy():

@@ -13,7 +13,7 @@ from joserfc import jwt
 from joserfc.errors import JoseError
 from joserfc.jwk import KeySet
 
-from .provider import SCOPES, ProviderError
+from .provider import SCOPES, ProviderError, scopes_of
 
 AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -196,7 +196,7 @@ class OAuthService:
             "expires_at": self.now() + lifetime,
         }
 
-    def refresh(self, token: dict) -> dict:
+    def refresh(self, token: dict, *, scopes: set[str] | None = None) -> dict:
         if not token.get("refresh_token"):
             raise ProviderError("RECONNECT_REQUIRED", "Reconnect to grant offline access.")
         refreshed = self._request(
@@ -207,8 +207,17 @@ class OAuthService:
                 "refresh_token": token["refresh_token"],
                 "client_id": self.client_id,
                 "client_secret": self.client_secret,
+                **({"scope": " ".join(sorted(scopes))} if scopes else {}),
             },
         )
         if not isinstance(refreshed.get("access_token"), str) or not refreshed["access_token"]:
             raise ProviderError("RECONNECT_REQUIRED", "Google did not refresh access. Reconnect.")
-        return {**token, **self._stored_token(refreshed)}
+        updated = self._stored_token(refreshed)
+        if scopes:
+            updated.setdefault("scope", " ".join(sorted(scopes)))
+            if scopes_of(updated) != scopes:
+                raise ProviderError(
+                    "DISALLOWED_OAUTH_SCOPES", "Google returned unexpected permissions."
+                )
+            return updated
+        return {**token, **updated}

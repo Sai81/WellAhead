@@ -58,20 +58,28 @@ class GoogleClient:
                 self.token = self.refresh()
                 self.refreshed = True
                 continue
-            if response.status_code == 403:
-                raise ProviderError(
-                    "MISSING_SCOPE", "Check the Google permissions for this source."
-                )
-            if response.status_code == 400:
+            if response.status_code in {400, 403}:
                 try:
                     details = response.json().get("error", {}).get("details", [])
                 except (ValueError, AttributeError):
                     details = []
-                if isinstance(details, list) and any(
-                    isinstance(item, dict) and item.get("reason") == "ACCOUNT_NOT_LINKED"
-                    for item in details
-                ):
+                reasons = (
+                    [item.get("reason") for item in details if isinstance(item, dict)]
+                    if isinstance(details, list)
+                    else []
+                )
+                if "ACCOUNT_NOT_LINKED" in reasons:
                     raise ProviderError("ACCOUNT_NOT_LINKED", "Link your Google Health account.")
+                if "SERVICE_DISABLED" in reasons:
+                    raise ProviderError("API_NOT_ENABLED", "Enable the API in Google Cloud.")
+                if "DISALLOWED_OAUTH_SCOPES" in reasons:
+                    raise ProviderError(
+                        "DISALLOWED_OAUTH_SCOPES", "Google rejected this token's permissions."
+                    )
+                if response.status_code == 403:
+                    raise ProviderError(
+                        "MISSING_SCOPE", "Check the Google permissions for this source."
+                    )
             if not response.is_success:
                 raise ProviderError("PROVIDER_UNAVAILABLE")
             try:

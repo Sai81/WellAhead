@@ -36,4 +36,6 @@ Backend tests simulate Google responses, including rejected OAuth state, a faile
 4. Open **Calendar availability** and check a known busy period in a past date range and an upcoming one. Compare the returned times with the account's primary calendar. Test an empty range as well.
 5. On a later visit after the access token expires, run both reads again to check that the app can refresh credentials. Make a note of which checks passed without recording tokens or private calendar and health data.
 
-The automated checks exercise the provider contracts with mocks. The team still needs to run this live walkthrough for the new app. The Flask and Vite development servers are intended for local use.
+Google Health rejects access tokens that also carry Calendar permission. WellAhead uses the existing grant to obtain a Health-only access token and keeps Calendar permission on the original grant. [Google Health error catalog](https://developers.google.com/health/reference/rest/v4/errors)
+
+The Flask and Vite development servers are intended for local use. The automated checks use synthetic data, so run this live walkthrough when changing the OAuth or provider setup.

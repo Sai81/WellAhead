@@ -144,9 +144,27 @@ def capabilities(user_id: str | None) -> tuple[dict[str, bool], bool]:
 
 
 @contextmanager
-def google_client(user_id: str):
+def google_client(user_id: str, *, health_only: bool = False):
     link = connection(user_id)
-    token = vault().decrypt(link["encrypted_token"])
+    grant = vault().decrypt(link["encrypted_token"])
+    granted_scopes = scopes_of(grant)
+    health_scopes = granted_scopes & {ACTIVITY_SCOPE, SLEEP_SCOPE}
+    # Google Health rejects Calendar scopes even when all required Health scopes are present.
+    scoped = health_only and bool(health_scopes and granted_scopes - health_scopes - {"openid"})
+
+    def select_access(stored):
+        return stored.get("health_access", {}) if scoped else stored
+
+    def expires_soon(access):
+        return access.get("expires_at", 0) <= clock().timestamp() + 30
+
+    token = select_access(grant)
+
+    def newer_access(access):
+        return not expires_soon(access) and any(
+            access.get(key) != token.get(key) for key in ("access_token", "expires_at")
+        )
+
     with authorization() as oauth:
 
         def refresh():
@@ -154,27 +172,38 @@ def google_client(user_id: str):
             current = connection(user_id)
             if current["generation"] != link["generation"]:
                 raise ProviderError("RECONNECT_REQUIRED")
-            if current["encrypted_token"] != link["encrypted_token"]:
-                token = vault().decrypt(current["encrypted_token"])
+            latest = vault().decrypt(current["encrypted_token"])
+            access = select_access(latest)
+            if newer_access(access):
+                token = access
+                return token
+            if scoped:
+                health_access = oauth.refresh(latest, scopes=health_scopes)
+                latest["refresh_token"] = health_access.pop(
+                    "refresh_token", latest["refresh_token"]
+                )
+                latest["health_access"] = health_access
             else:
-                token = oauth.refresh(token)
-                encrypted = vault().encrypt(token)
-                with transaction(database(), write=True) as db:
-                    wrote = db.execute(
-                        "UPDATE google_connections SET encrypted_token = ? "
-                        "WHERE user_id = ? AND generation = ? AND encrypted_token = ?",
-                        (encrypted, user_id, link["generation"], current["encrypted_token"]),
-                    ).rowcount
-                if not wrote:
-                    current = connection(user_id)
-                    if current["generation"] != link["generation"]:
-                        raise ProviderError("RECONNECT_REQUIRED")
-                    token = vault().decrypt(current["encrypted_token"])
-                else:
-                    current["encrypted_token"] = encrypted
-            link["encrypted_token"] = current["encrypted_token"]
+                latest = oauth.refresh(latest)
+            encrypted = vault().encrypt(latest)
+            with transaction(database(), write=True) as db:
+                wrote = db.execute(
+                    "UPDATE google_connections SET encrypted_token = ? "
+                    "WHERE user_id = ? AND generation = ? AND encrypted_token = ?",
+                    (encrypted, user_id, link["generation"], current["encrypted_token"]),
+                ).rowcount
+            if not wrote:
+                # A concurrent refresh may have updated the other access token.
+                current = connection(user_id)
+                if current["generation"] != link["generation"]:
+                    raise ProviderError("RECONNECT_REQUIRED")
+                concurrent = select_access(vault().decrypt(current["encrypted_token"]))
+                if newer_access(concurrent):
+                    token = concurrent
+                    return token
+            token = select_access(latest)
             return token
 
-        if token.get("expires_at", 0) <= clock().timestamp() + 30:
+        if expires_soon(token):
             refresh()
         yield GoogleClient(oauth.client, token, refresh), link["generation"]

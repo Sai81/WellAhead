@@ -2,6 +2,7 @@ from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
+import pytest
 from conftest import connect_fixture, csrf_headers
 from cryptography.hazmat.primitives.asymmetric import rsa
 from joserfc import jwt
@@ -9,7 +10,7 @@ from joserfc.jwk import RSAKey
 
 from app.db import transaction
 from app.oauth import JWKS_URL, TOKEN_URL, TokenVault
-from app.provider import ACTIVITY_SCOPE, SLEEP_SCOPE
+from app.provider import ACTIVITY_SCOPE, CALENDAR_SCOPE, SLEEP_SCOPE
 
 RANGE = {"start_date": "2026-11-27", "end_date": "2026-11-30"}
 
@@ -100,13 +101,21 @@ def test_google_callback_validates_and_consumes_state_then_stores_encrypted_gran
     )
 
 
-def test_refresh_is_atomic_per_stream_and_retains_zeroes_and_last_good_sleep(live_factory, clock):
+@pytest.mark.parametrize("calendar_granted", [False, True])
+def test_refresh_is_atomic_per_stream_and_retains_zeroes_and_last_good_sleep(
+    live_factory, clock, calendar_granted
+):
     failure = [False]
     seen = []
 
     def google(request):
         if str(request.url) == TOKEN_URL:
             seen.append("refresh")
+            form = parse_qs(request.content.decode())
+            expected = (
+                [" ".join(sorted([ACTIVITY_SCOPE, SLEEP_SCOPE]))] if calendar_granted else None
+            )
+            assert form.get("scope") == expected
             return httpx.Response(200, json={"access_token": "renewed", "expires_in": 3600})
         assert request.headers["Authorization"] == "Bearer renewed"
         if request.url.path.endswith("/identity"):
@@ -149,7 +158,10 @@ def test_refresh_is_atomic_per_stream_and_retains_zeroes_and_last_good_sleep(liv
 
     app = live_factory(google)
     browser = app.test_client()
-    connect_fixture(app, browser, [ACTIVITY_SCOPE, SLEEP_SCOPE], expired=True)
+    scopes = [ACTIVITY_SCOPE, SLEEP_SCOPE]
+    if calendar_granted:
+        scopes.append(CALENDAR_SCOPE)
+    connect_fixture(app, browser, scopes, expired=not calendar_granted)
     headers = csrf_headers(browser)
     refresh = "/api/v1/health/refresh"
     first = browser.post(refresh, json=RANGE, headers=headers).json
@@ -169,5 +181,6 @@ def test_refresh_is_atomic_per_stream_and_retains_zeroes_and_last_good_sleep(liv
         "error_code": "provider_unavailable",
     }
     assert seen == ["refresh"]
+    assert browser.get("/api/v1/session").json["capabilities"]["calendar"] is calendar_granted
     assert browser.get("/api/v1/health/days", query_string=RANGE).json == second
     assert app.test_client().get("/api/v1/health/days", query_string=RANGE).status_code == 401

@@ -76,7 +76,7 @@ def get_health_days(user: str, start_date: date, end_date: date) -> HealthDays:
 def refresh_health(user: str, window: DateRange) -> HealthDays:
     started_at = clock().isoformat()
     streams = {}
-    with google_client(user) as (client, generation):
+    with google_client(user, health_only=True) as (client, generation):
         scopes = scopes_of(client.token)
         link_error = None
         if any(scope in scopes for scope, _ in HEALTH_STREAMS.values()):

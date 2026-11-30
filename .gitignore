@@ -13,6 +13,7 @@ dist/
 *.db-*
 *.sqlite*
 wellahead-mvp/var/
+wellahead-app/var/
 test-results/
 playwright-report/
 *.tsbuildinfo

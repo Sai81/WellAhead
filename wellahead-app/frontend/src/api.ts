@@ -77,3 +77,7 @@ export function offsetDate(day: string, amount: number): string {
   date.setUTCDate(date.getUTCDate() + amount)
   return date.toISOString().slice(0, 10)
 }
+
+export function formatDate(day: string, options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }): string {
+  return new Intl.DateTimeFormat(undefined, { ...options, timeZone: 'UTC' }).format(new Date(day + 'T00:00:00Z'))
+}

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, offsetDate, write, type Metric, type ReferenceSettings, type RoutineMetric, type Session } from './api'
+import { api, formatDate, offsetDate, write, type Metric, type ReferenceSettings, type RoutineMetric, type Session } from './api'
 
 const LABELS: Record<Metric, string> = { steps: 'Daily steps', sleep: 'Main sleep' }
 
@@ -32,27 +32,34 @@ function GoalForm({ item, session }: { item: RoutineMetric; session: Session }) 
     if (value !== '') void save(Number(value))
   }
 
-  return <article className="routine-card" aria-label={LABELS[item.metric]}>
-    <h3>{LABELS[item.metric]}</h3>
-    <p><strong>Your usual</strong><br />
+  return <article className={`routine-card routine-card--${item.metric}`} aria-label={LABELS[item.metric]}>
+    <div>
+      <h3>{LABELS[item.metric]}</h3>
+      <p className="usual-label">Your usual</p>
       {item.usual === null
-        ? <>Insufficient history. {item.usable_days} of {item.required_days} required days.</>
-        : <output aria-label="Your usual">{item.usual.toLocaleString()} {item.unit}</output>}
-    </p>
-    {item.usual !== null && <small>{item.usable_days} recorded days in this reference window.</small>}
-    {item.source_status === 'unavailable' && <p>The last refresh for this source failed.</p>}
-    <form className="controls" onSubmit={submit}>
+        ? <p className="usual-empty">More history needed</p>
+        : <output className="usual-value" aria-label="Your usual">{item.usual.toLocaleString()} <span>{item.unit}</span></output>}
+      <p className="muted small">{item.usual === null
+        ? `${item.usable_days} of ${item.required_days} days needed`
+        : `Based on ${item.usable_days} recorded days`}</p>
+      {item.source_status === 'unavailable' && <p className="warning small">Last refresh failed.</p>}
+    </div>
+    <form className="goal-form" onSubmit={submit}>
       <label>Your goal ({item.unit})
         <input type="number" step={1} min={item.metric === 'sleep' ? 1 : 0}
           max={item.metric === 'sleep' ? 1440 : 100000} value={value}
-          onChange={event => setValue(event.target.value)} required disabled={pending} />
+          onChange={event => setValue(event.target.value)} placeholder="Set a goal" required disabled={pending} />
       </label>
-      <button disabled={pending}>Save goal</button>
-      <button className="secondary" type="button" disabled={pending || savedGoal === null}
-        onClick={() => void save(null)}>Reset goal</button>
+      <div className="goal-actions">
+        <button className="secondary" disabled={pending} aria-label="Save goal">Save</button>
+        <button className="plain" type="button" disabled={pending || savedGoal === null}
+          aria-label="Reset goal" onClick={() => void save(null)}>Reset</button>
+      </div>
+      <div className="goal-feedback">
+        {status && <p role="status">{status}</p>}
+        {error && <p role="alert">{error}</p>}
+      </div>
     </form>
-    {status && <p role="status">{status}</p>}
-    {error && <p role="alert">{error}</p>}
   </article>
 }
 
@@ -74,14 +81,15 @@ export function BaselinePanel({ session, healthRevision }: { session: Session; h
     return () => controller.abort()
   }, [healthRevision])
 
-  return <section aria-labelledby="baselines-title">
-    <h2 id="baselines-title">Baselines and goals</h2>
-    <p>Your usual value comes from earlier records. Your goal is a preference you can update anytime.</p>
+  return <section className="baselines" aria-labelledby="baselines-title">
+    <div className="section-heading">
+      <h2 id="baselines-title">Baselines and goals</h2>
+      {settings && <p className="muted small">Reference period · {formatDate(settings.start_date)} – {formatDate(offsetDate(settings.end_date, -1))}</p>}
+    </div>
     {error && <p role="alert">{error}</p>}
     {!settings && !error && <p role="status">Loading baselines…</p>}
-    {settings && <>
-      <p>Reference dates: {settings.start_date} through {offsetDate(settings.end_date, -1)}.</p>
+    {settings && <div className="metrics-grid">
       {settings.metrics.map(item => <GoalForm key={item.metric} item={item} session={session} />)}
-    </>}
+    </div>}
   </section>
 }

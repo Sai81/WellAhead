@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { api, offsetDate, write, type HealthDays, type Session } from './api'
+import { api, formatDate, offsetDate, write, type HealthDays, type Session } from './api'
 import { CalendarPanel } from './CalendarPanel'
 import { BaselinePanel } from './BaselinePanel'
+import { RecordsPanel } from './RecordsPanel'
 
 function healthWindow(session: Session) {
   return { start_date: offsetDate(session.today, -21), end_date: session.today }
@@ -59,47 +60,59 @@ export function App() {
     } finally { setPending(false) }
   }
 
-  return <main>
-    <header>
-      <a className="brand" href="/">WellAhead</a>
-      {session?.mode === 'demo' && <span className="badge">Synthetic demo data</span>}
+  const permissions = session?.capabilities
+  const fullyConnected = permissions?.steps && permissions.sleep && permissions.calendar && session?.can_refresh
+
+  return <>
+    <header className="topbar">
+      <div className="topbar-inner">
+        <a className="brand" href="/"><span className="brand-mark" aria-hidden="true" />WellAhead</a>
+        {session?.mode === 'demo' && <span className="badge">Synthetic demo data</span>}
+        {session?.mode === 'live' && session.connected && permissions && <details className="connection">
+          <summary className="badge">
+            <span className={fullyConnected ? 'connection-dot' : 'connection-dot attention'} aria-hidden="true" />
+            {fullyConnected ? 'Google connected' : 'Google access'}
+          </summary>
+          <div className="connection-menu">
+            <h2>Google connection</h2>
+            <ul>
+              <li>Steps <span>{permissions.steps ? 'Granted' : 'Missing'}</span></li>
+              <li>Sleep <span>{permissions.sleep ? 'Granted' : 'Missing'}</span></li>
+              <li>Calendar <span>{permissions.calendar ? 'Granted' : 'Missing'}</span></li>
+            </ul>
+            {!session.can_refresh && <p>Reconnect to enable offline refresh.</p>}
+            {session.google_configured && <button type="button" className="secondary" disabled={pending} onClick={connect}>Reconnect Google</button>}
+          </div>
+        </details>}
+      </div>
     </header>
-    <h1>Your routine</h1>
-    <p className="lead">Review recorded activity, sleep, and calendar availability.</p>
-    {error && <p role="alert">{error}</p>}
-    {!session && !error && <p role="status">Loading WellAhead…</p>}
-    {session?.mode === 'live' && <section>
-      <h2>Google connection</h2>
-      <p>{session.connected
-        ? `Steps: ${session.capabilities.steps ? 'granted' : 'missing'}. Sleep: ${session.capabilities.sleep ? 'granted' : 'missing'}. Calendar: ${session.capabilities.calendar ? 'granted' : 'missing'}.`
-        : 'Connect an authorized Google account to retrieve your records.'}</p>
-      {session.connected && !session.can_refresh && <p>Reconnect to grant offline refresh access.</p>}
-      {session.google_configured
-        ? <button disabled={pending} onClick={connect}>{session.connected ? 'Reconnect Google' : 'Connect Google'}</button>
-        : <p>Google OAuth configuration is required for live access.</p>}
-    </section>}
-    {session?.connected && <BaselinePanel session={session} healthRevision={healthRevision} />}
-    {health && <section>
-      <h2>Recent records</h2>
-      <p>Steps: {health.streams.steps.usable_days} recorded days. Sleep: {health.streams.sleep.usable_days} recorded nights.</p>
-      {session?.mode === 'live' && <button disabled={pending} onClick={refreshHealth}>Refresh health data</button>}
-      {session?.mode === 'live' && <p>
-        Steps last checked: {health.streams.steps.last_success_at
-          ? new Date(health.streams.steps.last_success_at).toLocaleString() : 'No successful fetch'}.
-        {' '}Sleep last checked: {health.streams.sleep.last_success_at
-          ? new Date(health.streams.sleep.last_success_at).toLocaleString() : 'No successful fetch'}.
-      </p>}
-      {health.streams.steps.status === 'unavailable' && <p>Steps refresh failed ({health.streams.steps.error_code}).</p>}
-      {health.streams.sleep.status === 'unavailable' && <p>Sleep refresh failed ({health.streams.sleep.error_code}).</p>}
-      <table>
-        <thead><tr><th scope="col">Date</th><th scope="col">Steps</th><th scope="col">Sleep (minutes)</th></tr></thead>
-        <tbody>{[...health.days].reverse().map(day => <tr key={day.date}>
-          <th scope="row">{day.date}</th>
-          <td>{day.steps?.toLocaleString() ?? 'No record'}</td>
-          <td>{day.sleep_minutes ?? 'No record'}</td>
-        </tr>)}</tbody>
-      </table>
-    </section>}
-    {session?.connected && <CalendarPanel session={session} />}
-  </main>
+    <main>
+      <div className="dashboard-heading">
+        <div>
+          <h1>Your routine</h1>
+          {session && <p className="dashboard-date">{formatDate(session.today, { weekday: 'long', month: 'long', day: 'numeric' })}</p>}
+        </div>
+        {session?.mode === 'live' && session.connected &&
+          <button type="button" disabled={pending || (!health && !error)} onClick={refreshHealth}>
+            {pending ? 'Refreshing…' : 'Refresh health data'}
+          </button>}
+      </div>
+      {error && <p className="dashboard-error" role="alert">{error}</p>}
+      {!session && !error && <p role="status">Loading WellAhead…</p>}
+      {session?.mode === 'live' && !session.connected && <section className="panel">
+        <h2>Connect your Google account</h2>
+        <p>Connect the account linked to Fitbit to see your steps, sleep, and calendar availability.</p>
+        {session.google_configured
+          ? <button disabled={pending} onClick={connect}>Connect Google</button>
+          : <p>Google OAuth configuration is required for live access.</p>}
+      </section>}
+      {session?.connected && <>
+        <BaselinePanel session={session} healthRevision={healthRevision} />
+        <div className="dashboard-grid">
+          <RecordsPanel health={health} timezone={session.timezone} loadFailed={Boolean(error && !health)} />
+          <CalendarPanel session={session} />
+        </div>
+      </>}
+    </main>
+  </>
 }

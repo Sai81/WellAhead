@@ -74,10 +74,16 @@ def test_google_callback_validates_and_consumes_state_then_stores_encrypted_gran
     )
     assert not exchanges
     consent()
+    cookie_name = app.config["SESSION_COOKIE_NAME"]
+    before_consent = browser.get_cookie(cookie_name)
     query = {"code": "fictional-code", "state": statements["state"][0]}
     response = browser.get(callback, query_string=query)
     assert response.status_code == 303 and "failed" not in response.location
     assert "fictional-access" not in response.headers["Set-Cookie"]
+    assert browser.get_cookie(cookie_name).value != before_consent.value
+    old_browser = app.test_client()
+    old_browser.set_cookie(cookie_name, before_consent.value)
+    assert old_browser.get("/api/v1/session").json["connected"] is False
     assert len(exchanges) == 1 and exchanges[0]["code_verifier"]
     assert browser.get("/api/v1/session").json["capabilities"] == {
         "steps": True,

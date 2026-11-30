@@ -114,6 +114,7 @@ def complete(code: str, state: str, *, denied: bool) -> None:
         )
     session.clear()
     session["user_id"] = user_id
+    session.rotate = True
 
 
 def connection(user_id: str) -> dict:

@@ -10,6 +10,7 @@ from flask import Flask, current_app, g, redirect, request, session
 from pydantic import ValidationError
 
 from . import baselines, fixtures, google_connection, health
+from .browser_session import BrowserSessionStore
 from .calendar import get_calendar_busy
 from .contracts import CalendarRange, DateRange, GoalInput
 from .db import migrate, transaction
@@ -67,6 +68,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         TokenVault(app.config["TOKEN_KEY"])
     app.config["DATABASE"] = Path(app.config["DATA_DIR"]) / f"{mode}.db"
     migrate(app.config["DATABASE"])
+    app.session_interface = BrowserSessionStore()
 
     @app.after_request
     def protect_api(response):

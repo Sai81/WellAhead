@@ -1,12 +1,15 @@
-from datetime import timedelta
+from collections.abc import Callable
+from datetime import date, timedelta
 
-from .contracts import DateRange
+from .contracts import UNITS, DateRange, HealthDays, HealthStatus, HealthStream, Metric
 from .db import transaction
 from .google_connection import clock, database, google_client
 from .google_health import get_main_sleep, get_steps, verify_link
-from .provider import ACTIVITY_SCOPE, SLEEP_SCOPE, ProviderError, scopes_of
+from .provider import ACTIVITY_SCOPE, SLEEP_SCOPE, GoogleClient, ProviderError, scopes_of
 
-HEALTH_STREAMS = {
+HEALTH_STREAMS: dict[
+    Metric, tuple[str, Callable[[GoogleClient, DateRange], dict[str, int | None]]]
+] = {
     "steps": (ACTIVITY_SCOPE, get_steps),
     "sleep": (SLEEP_SCOPE, get_main_sleep),
 }
@@ -19,7 +22,7 @@ def date_keys(window: DateRange) -> list[str]:
     ]
 
 
-def health_days(user: str, start_date, end_date) -> dict:
+def get_health_days(user: str, start_date: date, end_date: date) -> HealthDays:
     window = DateRange(start_date=start_date, end_date=end_date)
     keys = date_keys(window)
     with transaction(database()) as db:
@@ -35,11 +38,11 @@ def health_days(user: str, start_date, end_date) -> dict:
     by_metric = {metric: {} for metric in HEALTH_STREAMS}
     for row in rows:
         by_metric[row["metric"]][row["day"]] = row
-    streams = {}
+    streams: dict[Metric, HealthStream] = {}
     for metric, series in by_metric.items():
         attempt = attempts_by_metric.get(metric)
         error = attempt["error_code"] if attempt else None
-        status = "not_fetched"
+        status: HealthStatus = "not_fetched"
         if error:
             status = "unavailable"
         elif len(series) == len(keys):
@@ -61,6 +64,7 @@ def health_days(user: str, start_date, end_date) -> dict:
         "mode": "live",
         "start_date": str(window.start_date),
         "end_date": str(window.end_date),
+        "units": UNITS,
         "days": [
             {"date": date, "steps": value("steps", date), "sleep_minutes": value("sleep", date)}
             for date in keys
@@ -69,7 +73,7 @@ def health_days(user: str, start_date, end_date) -> dict:
     }
 
 
-def refresh_health(user: str, window: DateRange) -> dict:
+def refresh_health(user: str, window: DateRange) -> HealthDays:
     started_at = clock().isoformat()
     streams = {}
     with google_client(user) as (client, generation):
@@ -115,4 +119,4 @@ def refresh_health(user: str, window: DateRange) -> dict:
                     "WHERE health_days.fetched_at <= excluded.fetched_at",
                     [(user, metric, day, values.get(day), started_at) for day in keys],
                 )
-    return health_days(user, window.start_date, window.end_date)
+    return get_health_days(user, window.start_date, window.end_date)

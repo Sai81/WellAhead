@@ -1,7 +1,7 @@
 from datetime import UTC, date, datetime, time
 from zoneinfo import ZoneInfo
 
-from .contracts import CalendarRange
+from .contracts import BusyInterval, CalendarBusy, CalendarRange
 from .google_connection import clock, connection, google_client
 from .provider import CALENDAR_SCOPE, GoogleClient, ProviderError, scopes_of
 
@@ -15,7 +15,7 @@ def _instant(value: str) -> datetime:
     return parsed.astimezone(UTC)
 
 
-def read_busy_intervals(client: GoogleClient, window: CalendarRange) -> list[dict]:
+def read_busy_intervals(client: GoogleClient, window: CalendarRange) -> list[BusyInterval]:
     zone = ZoneInfo(window.timezone)
     start = datetime.combine(window.start_date, time.min, zone)
     end = datetime.combine(window.end_date, time.min, zone)
@@ -64,14 +64,15 @@ def read_busy_intervals(client: GoogleClient, window: CalendarRange) -> list[dic
     ]
 
 
-def get_calendar_busy(user: str, start_date: date, end_date: date, timezone: str) -> dict:
+def get_calendar_busy(user: str, start_date: date, end_date: date, timezone: str) -> CalendarBusy:
     window = CalendarRange(start_date=start_date, end_date=end_date, timezone=timezone)
-    result = {
+    result: CalendarBusy = {
         "mode": "live",
         "start_date": str(start_date),
         "end_date": str(end_date),
         "timezone": timezone,
         "status": "unavailable",
+        "error_code": None,
         "busy": None,
         "fetched_at": None,
     }
@@ -83,11 +84,9 @@ def get_calendar_busy(user: str, start_date: date, end_date: date, timezone: str
         if connection(user)["generation"] != generation:
             raise ProviderError("RECONNECT_REQUIRED")
     except ProviderError as error:
-        return {**result, "error_code": error.code.lower()}
-    return {
-        **result,
-        "status": "ready",
-        "busy": intervals,
-        "fetched_at": clock().isoformat(),
-        "error_code": None,
-    }
+        result["error_code"] = error.code.lower()
+        return result
+    result["status"] = "ready"
+    result["busy"] = intervals
+    result["fetched_at"] = clock().isoformat()
+    return result

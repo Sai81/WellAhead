@@ -1,11 +1,19 @@
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from .contracts import CalendarRange, DateRange
+from .contracts import (
+    UNITS,
+    BusyInterval,
+    CalendarBusy,
+    CalendarRange,
+    DateRange,
+    HealthDay,
+    HealthDays,
+)
 
 
-def health_days(window: DateRange, today: date, *, scenario: str = "routine") -> dict:
-    days = []
+def health_days(window: DateRange, today: date, *, scenario: str = "routine") -> HealthDays:
+    days: list[HealthDay] = []
     for offset in range((window.end_date - window.start_date).days):
         day = window.start_date + timedelta(days=offset)
         age = (today - day).days
@@ -18,6 +26,7 @@ def health_days(window: DateRange, today: date, *, scenario: str = "routine") ->
         "mode": "demo",
         "start_date": window.start_date.isoformat(),
         "end_date": window.end_date.isoformat(),
+        "units": UNITS,
         "days": days,
         "streams": {
             "steps": {
@@ -36,18 +45,21 @@ def health_days(window: DateRange, today: date, *, scenario: str = "routine") ->
     }
 
 
-def calendar_busy(window: CalendarRange, today: date, *, scenario: str = "busy") -> dict:
+def calendar_busy(window: CalendarRange, today: date, *, scenario: str = "busy") -> CalendarBusy:
     timezone = ZoneInfo(window.timezone)
     tomorrow = today + timedelta(days=1)
-    busy = []
-    if scenario == "busy" and window.start_date <= tomorrow < window.end_date:
-        for start, end in ((9, 12), (13, 16)):
-            busy.append(
-                {
-                    "start": datetime.combine(tomorrow, time(start), timezone).isoformat(),
-                    "end": datetime.combine(tomorrow, time(end), timezone).isoformat(),
-                }
-            )
+    yesterday = today - timedelta(days=1)
+    busy: list[BusyInterval] = []
+    if scenario == "busy":
+        for day in (yesterday, tomorrow):
+            if window.start_date <= day < window.end_date:
+                for start, end in ((9, 12), (13, 16)):
+                    busy.append(
+                        {
+                            "start": datetime.combine(day, time(start), timezone).isoformat(),
+                            "end": datetime.combine(day, time(end), timezone).isoformat(),
+                        }
+                    )
     return {
         "mode": "demo",
         "start_date": window.start_date.isoformat(),

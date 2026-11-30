@@ -2,31 +2,35 @@ from datetime import date, timedelta
 from statistics import median
 
 from . import fixtures, health
-from .contracts import UNITS, DateRange, Metric
+from .contracts import UNITS, DateRange, Metric, Mode, ReferenceSettings, RoutineMetric
 from .db import transaction
 from .google_connection import database
 
 RECENT_DAYS = 7
 REFERENCE_DAYS = 14
 MIN_REFERENCE_DAYS = 10
-FIELDS = {"steps": "steps", "sleep": "sleep_minutes"}
 
 
-def baseline_settings(user_id: str, today: date, *, mode: str, scenario: str = "routine") -> dict:
+def baseline_settings(
+    user_id: str, today: date, *, mode: Mode, scenario: str = "routine"
+) -> ReferenceSettings:
     end = today - timedelta(days=RECENT_DAYS)
     window = DateRange(start_date=end - timedelta(days=REFERENCE_DAYS), end_date=end)
     snapshot = (
         fixtures.health_days(window, today, scenario=scenario)
         if mode == "demo"
-        else health.health_days(user_id, window.start_date, window.end_date)
+        else health.get_health_days(user_id, window.start_date, window.end_date)
     )
     with transaction(database()) as db:
         goals = dict(
             db.execute("SELECT metric, value FROM goals WHERE user_id = ?", (user_id,)).fetchall()
         )
-    results = []
-    for metric, field in FIELDS.items():
-        values = [day[field] for day in snapshot["days"] if day[field] is not None]
+    results: list[RoutineMetric] = []
+    for metric, raw_values in (
+        ("steps", [day["steps"] for day in snapshot["days"]]),
+        ("sleep", [day["sleep_minutes"] for day in snapshot["days"]]),
+    ):
+        values = [value for value in raw_values if value is not None]
         results.append(
             {
                 "metric": metric,

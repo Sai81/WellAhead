@@ -2,9 +2,9 @@
 
 ## Project Structure & Module Organization
 
-This repository is currently specification-only. `README.md` is a placeholder; `docs/wellahead-mvp-spec.md` defines the WellAhead feasibility MVP and its acceptance criteria. Read the specification before implementation. Its referenced full implementation plan is not currently present.
+The team implementation lives in `wellahead-app/` with Flask, Pydantic, SQLite, and React/TypeScript/Vite. Read its [README](wellahead-app/README.md) and [integration contracts](wellahead-app/docs/integration-contracts.md) before changing the shared data interfaces.
 
-Create application code in a dedicated `wellahead-mvp/` directory, following the proposed layout:
+The original FastAPI feasibility MVP lives in `wellahead-mvp/`. Its specification and acceptance criteria are in `docs/wellahead-mvp-spec.md`. Its layout is:
 
 - `backend/app/`: FastAPI services for provider access, synchronization, analysis, workflow, and planning.
 - `backend/tests/`: Python unit and integration tests.
@@ -16,7 +16,7 @@ Create application code in a dedicated `wellahead-mvp/` directory, following the
 
 ## Build, Test, and Development Commands
 
-No build scripts, dependency manifests, or runnable tests exist yet. The specification requires these Make targets in the application directory; implement them and document exact prerequisites in its README:
+From `wellahead-app/`, run `make setup`, then `make dev-api` and `make dev-web` in separate terminals. Run `make lint test build e2e` to verify changes. The feasibility MVP has its own Make targets:
 
 - `make setup`: install dependencies.
 - `make migrate`: apply database migrations.
@@ -28,7 +28,7 @@ No build scripts, dependency manifests, or runnable tests exist yet. The specifi
 
 ## Coding Style & Naming Conventions
 
-The planned stack is Python 3.12+, FastAPI, Pydantic v2, SQLite/SQLAlchemy, and React/TypeScript/Vite. Use four-space Python indentation, `snake_case` modules/functions, and `PascalCase` classes and React components. Keep provider wire schemas behind the provider adapter. No formatter or linter is configured; document tooling when introduced and commit dependency lockfiles.
+Use four-space Python indentation, `snake_case` modules/functions, and `PascalCase` classes and React components. Keep provider wire schemas behind the provider adapter. Run Ruff for Flask code and commit dependency lockfiles.
 
 ## Testing Guidelines
 
@@ -36,7 +36,7 @@ Use pytest with HTTP mocks and a few Playwright journeys. Name Python tests `tes
 
 ## Commit & Pull Request Guidelines
 
-History contains only `Create README.md`, so no established commit convention exists. Use concise imperative subjects. Keep each implementation slice reviewable. PRs should describe behavior, link relevant issues or specification sections, report checks and blockers, and include screenshots for UI changes.
+Use concise imperative subjects. Keep each implementation slice reviewable. PRs should describe behavior, link relevant issues or specification sections, report checks and blockers, and include screenshots for UI changes.
 
 ## Security & Configuration
 

@@ -170,7 +170,7 @@ def create_app(overrides: dict | None = None) -> Flask:
             return api_error(
                 "not_connected", "Connect Google to retrieve your health records.", 401
             )
-        return health.health_days(g.user_id, window.start_date, window.end_date)
+        return health.get_health_days(g.user_id, window.start_date, window.end_date)
 
     @app.post("/api/v1/health/refresh")
     def health_refresh():

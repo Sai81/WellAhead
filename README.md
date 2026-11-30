@@ -1,8 +1,10 @@
 # WellAhead
 
-Local feasibility MVP for understanding recorded wearable activity through structured context and a small, explicitly approved habit plan.
+WellAhead is a calendar-aware personal health assistant. The [Flask and React foundation](wellahead-app/README.md) provides the shared health, calendar, and goal interfaces for the team implementation.
 
-- [Run the application and checks](wellahead-mvp/README.md)
+## Original feasibility MVP
+
+- [Run the feasibility MVP and its checks](wellahead-mvp/README.md)
 - [MVP specification](docs/wellahead-mvp-spec.md)
 - [Open decisions awaiting your answers](DECISIONS.md)
 - [Feasibility results and remaining gates](wellahead-mvp/docs/feasibility-report.md)

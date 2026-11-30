@@ -1,0 +1,138 @@
+{
+  "health_days": {
+    "days": [
+      {
+        "date": "2026-11-26",
+        "sleep_minutes": 460,
+        "steps": 4300
+      },
+      {
+        "date": "2026-11-27",
+        "sleep_minutes": 455,
+        "steps": null
+      },
+      {
+        "date": "2026-11-28",
+        "sleep_minutes": 385,
+        "steps": 4500
+      },
+      {
+        "date": "2026-11-29",
+        "sleep_minutes": 445,
+        "steps": 4300
+      }
+    ],
+    "end_date": "2026-11-30",
+    "mode": "demo",
+    "start_date": "2026-11-26",
+    "streams": {
+      "sleep": {
+        "error_code": null,
+        "last_success_at": null,
+        "status": "ready",
+        "usable_days": 4
+      },
+      "steps": {
+        "error_code": null,
+        "last_success_at": null,
+        "status": "ready",
+        "usable_days": 3
+      }
+    },
+    "units": {
+      "sleep": "minutes",
+      "steps": "steps"
+    }
+  },
+  "baselines": {
+    "end_date": "2026-11-23",
+    "metrics": [
+      {
+        "goal": null,
+        "last_success_at": null,
+        "metric": "steps",
+        "required_days": 10,
+        "source_status": "ready",
+        "unit": "steps",
+        "usable_days": 13,
+        "usual": 6900
+      },
+      {
+        "goal": null,
+        "last_success_at": null,
+        "metric": "sleep",
+        "required_days": 10,
+        "source_status": "ready",
+        "unit": "minutes",
+        "usable_days": 14,
+        "usual": 450.0
+      }
+    ],
+    "mode": "demo",
+    "start_date": "2026-11-09"
+  },
+  "sparse_baselines": {
+    "end_date": "2026-11-23",
+    "metrics": [
+      {
+        "goal": null,
+        "last_success_at": null,
+        "metric": "steps",
+        "required_days": 10,
+        "source_status": "ready",
+        "unit": "steps",
+        "usable_days": 1,
+        "usual": null
+      },
+      {
+        "goal": null,
+        "last_success_at": null,
+        "metric": "sleep",
+        "required_days": 10,
+        "source_status": "ready",
+        "unit": "minutes",
+        "usable_days": 1,
+        "usual": null
+      }
+    ],
+    "mode": "demo",
+    "start_date": "2026-11-09"
+  },
+  "calendar_busy": {
+    "busy": [
+      {
+        "end": "2026-11-29T12:00:00-05:00",
+        "start": "2026-11-29T09:00:00-05:00"
+      },
+      {
+        "end": "2026-11-29T16:00:00-05:00",
+        "start": "2026-11-29T13:00:00-05:00"
+      },
+      {
+        "end": "2026-12-01T12:00:00-05:00",
+        "start": "2026-12-01T09:00:00-05:00"
+      },
+      {
+        "end": "2026-12-01T16:00:00-05:00",
+        "start": "2026-12-01T13:00:00-05:00"
+      }
+    ],
+    "end_date": "2026-12-03",
+    "error_code": null,
+    "fetched_at": null,
+    "mode": "demo",
+    "start_date": "2026-11-29",
+    "status": "ready",
+    "timezone": "America/New_York"
+  },
+  "calendar_denied": {
+    "busy": null,
+    "end_date": "2026-12-03",
+    "error_code": "missing_scope",
+    "fetched_at": null,
+    "mode": "demo",
+    "start_date": "2026-11-29",
+    "status": "unavailable",
+    "timezone": "America/New_York"
+  }
+}

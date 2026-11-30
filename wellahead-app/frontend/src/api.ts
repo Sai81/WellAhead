@@ -34,6 +34,7 @@ export type HealthDays = {
   mode: Mode
   start_date: string
   end_date: string
+  units: Record<Metric, 'steps' | 'minutes'>
   days: { date: string; steps: number | null; sleep_minutes: number | null }[]
   streams: Record<Metric, {
     status: 'ready' | 'not_fetched' | 'unavailable' | 'partial'

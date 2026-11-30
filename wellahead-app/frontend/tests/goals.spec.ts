@@ -1,0 +1,22 @@
+import { expect, test } from '@playwright/test'
+
+test('a saved goal survives reload, leaves the baseline intact, and can be reset', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByText('Synthetic demo data')).toBeVisible()
+  const steps = page.getByRole('article', { name: 'Daily steps' })
+  const usual = steps.getByLabel('Your usual')
+  await expect(usual).toHaveText(/steps/)
+  const initialUsual = await usual.innerText()
+  const goal = steps.getByRole('spinbutton', { name: 'Your goal (steps)' })
+  await goal.fill('8200')
+  await steps.getByRole('button', { name: 'Save goal' }).click()
+  await expect(steps.getByText('Goal saved.')).toBeVisible()
+  await page.reload()
+  await expect(goal).toHaveValue('8200')
+  await expect(usual).toHaveText(initialUsual)
+  await steps.getByRole('button', { name: 'Reset goal' }).click()
+  await expect(steps.getByText('Goal reset.')).toBeVisible()
+  await page.reload()
+  await expect(goal).toHaveValue('')
+  await expect(usual).toHaveText(initialUsual)
+})

@@ -1,6 +1,24 @@
 export type Mode = 'demo' | 'live'
 export type Metric = 'steps' | 'sleep'
 
+export type RoutineMetric = {
+  metric: Metric
+  unit: 'steps' | 'minutes'
+  usual: number | null
+  goal: number | null
+  usable_days: number
+  required_days: number
+  source_status: HealthDays['streams'][Metric]['status']
+  last_success_at: string | null
+}
+
+export type ReferenceSettings = {
+  mode: Mode
+  start_date: string
+  end_date: string
+  metrics: RoutineMetric[]
+}
+
 export type Session = {
   mode: Mode
   connected: boolean

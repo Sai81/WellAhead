@@ -4,13 +4,15 @@ from zoneinfo import ZoneInfo
 from .contracts import CalendarRange, DateRange
 
 
-def health_days(window: DateRange, today: date) -> dict:
+def health_days(window: DateRange, today: date, *, scenario: str = "routine") -> dict:
     days = []
     for offset in range((window.end_date - window.start_date).days):
         day = window.start_date + timedelta(days=offset)
         age = (today - day).days
         steps = None if age in {3, 10} else (4100 if age <= 7 else 6700) + (age % 3) * 200
         sleep = 385 if age == 2 else 440 + (age % 5) * 5
+        if scenario == "sparse" and age not in {2, 12}:
+            steps = sleep = None
         days.append({"date": day.isoformat(), "steps": steps, "sleep_minutes": sleep})
     return {
         "mode": "demo",
@@ -26,7 +28,7 @@ def health_days(window: DateRange, today: date) -> dict:
             },
             "sleep": {
                 "status": "ready",
-                "usable_days": len(days),
+                "usable_days": sum(d["sleep_minutes"] is not None for d in days),
                 "last_success_at": None,
                 "error_code": None,
             },

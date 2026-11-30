@@ -1,6 +1,6 @@
 import os
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -9,9 +9,9 @@ from dotenv import load_dotenv
 from flask import Flask, current_app, g, redirect, request, session
 from pydantic import ValidationError
 
-from . import fixtures, google_connection, health
+from . import baselines, fixtures, google_connection, health
 from .calendar import get_calendar_busy
-from .contracts import CalendarRange, DateRange
+from .contracts import CalendarRange, DateRange, GoalInput
 from .db import migrate, transaction
 from .oauth import TokenVault
 from .provider import ProviderError
@@ -76,7 +76,7 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     @app.before_request
     def resolve_session():
-        if not request.path.startswith("/api/"):
+        if not request.path.startswith("/api/") or request.path == "/api/v1/healthz":
             return None
         g.mode = "demo" if mode == "test" else mode
         g.user_id = session.get("user_id")
@@ -155,11 +155,15 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     @app.get("/api/v1/health/days")
     def health_days():
-        window = DateRange.model_validate(request.args.to_dict())
+        query = request.args.to_dict()
+        scenario = query.pop("scenario", "routine") if g.mode == "demo" else "routine"
+        window = DateRange.model_validate(query)
         if window.end_date > today():
             return api_error("invalid_range", "Use completed local dates.", 400)
         if g.mode == "demo":
-            return fixtures.health_days(window, today())
+            if scenario not in {"routine", "sparse"}:
+                return api_error("invalid_scenario", "Choose a known demo health scenario.", 400)
+            return fixtures.health_days(window, today(), scenario=scenario)
         if not g.user_id:
             return api_error(
                 "not_connected", "Connect Google to retrieve your health records.", 401
@@ -198,9 +202,25 @@ def create_app(overrides: dict | None = None) -> Flask:
     def healthcheck():
         return {"status": "ok"}
 
+    @app.get("/api/v1/baselines")
+    def baseline_settings():
+        if not g.user_id:
+            return api_error("not_connected", "Connect Google to view baseline settings.", 401)
+        scenario = request.args.get("scenario", "routine")
+        if scenario not in ({"routine", "sparse"} if g.mode == "demo" else {"routine"}):
+            return api_error("invalid_scenario", "Choose a known demo health scenario.", 400)
+        return baselines.baseline_settings(g.user_id, today(), mode=g.mode, scenario=scenario)
+
+    @app.route("/api/v1/goals/<any(steps,sleep):metric>", methods=["PUT", "DELETE"])
+    def goal(metric):
+        if not g.user_id:
+            return api_error("not_connected", "Connect Google to save a goal.", 401)
+        value = None
+        if request.method == "PUT":
+            value = GoalInput.model_validate(request.get_json()).value
+            if metric == "sleep" and not 1 <= value <= 1440:
+                return api_error("invalid_input", "Use a value from 1 to 1440 minutes.", 400)
+        baselines.set_goal(g.user_id, metric, value)
+        return {"metric": metric, "goal": value}
+
     return app
-
-
-def recent_dates(days: int = 21):
-    anchor = today()
-    return DateRange(start_date=anchor - timedelta(days=days), end_date=anchor)

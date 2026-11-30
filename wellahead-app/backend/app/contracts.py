@@ -2,7 +2,7 @@ from datetime import date
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Metric = Literal["steps", "sleep"]
 Mode = Literal["demo", "live"]
@@ -32,3 +32,8 @@ class CalendarRange(DateRange):
         except (KeyError, ValueError):
             raise ValueError("Use a valid IANA timezone.") from None
         return self
+
+
+class GoalInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    value: int = Field(strict=True, ge=0, le=100_000)

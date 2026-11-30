@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, offsetDate, write, type HealthDays, type Session } from './api'
 import { CalendarPanel } from './CalendarPanel'
+import { BaselinePanel } from './BaselinePanel'
 
 function healthWindow(session: Session) {
   return { start_date: offsetDate(session.today, -21), end_date: session.today }
@@ -12,6 +13,7 @@ export function App() {
   const [error, setError] = useState(() => new URLSearchParams(location.search).has('connection')
     ? 'Google connection did not complete. Check your account and try again.' : '')
   const [pending, setPending] = useState(false)
+  const [healthRevision, setHealthRevision] = useState(0)
 
   useEffect(() => {
     let active = true
@@ -51,6 +53,7 @@ export function App() {
     setError('')
     try {
       setHealth(await write<HealthDays>('/health/refresh', 'POST', session, healthWindow(session)))
+      setHealthRevision(revision => revision + 1)
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'Health refresh failed.')
     } finally { setPending(false) }
@@ -75,12 +78,19 @@ export function App() {
         ? <button disabled={pending} onClick={connect}>{session.connected ? 'Reconnect Google' : 'Connect Google'}</button>
         : <p>Google OAuth configuration is required for live access.</p>}
     </section>}
+    {session?.connected && <BaselinePanel session={session} healthRevision={healthRevision} />}
     {health && <section>
       <h2>Recent records</h2>
       <p>Steps: {health.streams.steps.usable_days} recorded days. Sleep: {health.streams.sleep.usable_days} recorded nights.</p>
       {session?.mode === 'live' && <button disabled={pending} onClick={refreshHealth}>Refresh health data</button>}
-      {health.streams.steps.status === 'unavailable' && <p>Steps refresh failed ({health.streams.steps.error_code}). Saved records are shown.</p>}
-      {health.streams.sleep.status === 'unavailable' && <p>Sleep refresh failed ({health.streams.sleep.error_code}). Saved records are shown.</p>}
+      {session?.mode === 'live' && <p>
+        Steps last checked: {health.streams.steps.last_success_at
+          ? new Date(health.streams.steps.last_success_at).toLocaleString() : 'No successful fetch'}.
+        {' '}Sleep last checked: {health.streams.sleep.last_success_at
+          ? new Date(health.streams.sleep.last_success_at).toLocaleString() : 'No successful fetch'}.
+      </p>}
+      {health.streams.steps.status === 'unavailable' && <p>Steps refresh failed ({health.streams.steps.error_code}).</p>}
+      {health.streams.sleep.status === 'unavailable' && <p>Sleep refresh failed ({health.streams.sleep.error_code}).</p>}
       <table>
         <thead><tr><th scope="col">Date</th><th scope="col">Steps</th><th scope="col">Sleep (minutes)</th></tr></thead>
         <tbody>{[...health.days].reverse().map(day => <tr key={day.date}>

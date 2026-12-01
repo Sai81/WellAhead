@@ -1,0 +1,228 @@
+import os
+import secrets
+from datetime import UTC, datetime
+from pathlib import Path
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
+
+from dotenv import load_dotenv
+from flask import Flask, current_app, g, redirect, request, session
+from pydantic import ValidationError
+
+from . import baselines, fixtures, google_connection, health
+from .browser_session import BrowserSessionStore
+from .calendar import get_calendar_busy
+from .contracts import CalendarRange, DateRange, GoalInput
+from .db import migrate, transaction
+from .oauth import TokenVault
+from .provider import ProviderError
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def now() -> datetime:
+    return current_app.config["CLOCK"]()
+
+
+def today():
+    return now().astimezone(ZoneInfo(current_app.config["TIMEZONE"])).date()
+
+
+def api_error(code: str, message: str, status: int):
+    return {"error": {"code": code, "message": message}}, status
+
+
+def create_app(overrides: dict | None = None) -> Flask:
+    load_dotenv(ROOT / ".env")
+    app = Flask(__name__)
+    app.config.from_mapping(
+        MODE=os.getenv("WELLAHEAD_MODE", "demo"),
+        DATA_DIR=ROOT / "var",
+        TIMEZONE=os.getenv("WELLAHEAD_TIMEZONE", "UTC"),
+        SECRET_KEY=os.getenv("FLASK_SECRET_KEY"),
+        GOOGLE_CLIENT_ID=os.getenv("GOOGLE_CLIENT_ID"),
+        GOOGLE_CLIENT_SECRET=os.getenv("GOOGLE_CLIENT_SECRET"),
+        GOOGLE_REDIRECT_URI=os.getenv(
+            "GOOGLE_REDIRECT_URI", "http://localhost:5173/api/v1/google/callback"
+        ),
+        FRONTEND_ORIGIN=os.getenv("WELLAHEAD_FRONTEND_ORIGIN", "http://localhost:5173"),
+        TOKEN_KEY=os.getenv("TOKEN_ENCRYPTION_KEY"),
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        MAX_CONTENT_LENGTH=16 * 1024,
+        CLOCK=lambda: datetime.now(UTC),
+    )
+    if overrides:
+        app.config.update(overrides)
+    mode = app.config["MODE"]
+    if mode not in {"live", "demo", "test"}:
+        raise ValueError("WELLAHEAD_MODE must be demo, live or test.")
+    ZoneInfo(app.config["TIMEZONE"])
+    app.config["SESSION_COOKIE_NAME"] = f"wellahead_{mode}"
+    app.config["SESSION_COOKIE_SECURE"] = urlsplit(app.config["FRONTEND_ORIGIN"]).scheme == "https"
+    if not app.secret_key:
+        if mode == "live":
+            raise ValueError("Set FLASK_SECRET_KEY before starting live mode.")
+        app.secret_key = secrets.token_hex(32)
+    if mode == "live" and app.config["TOKEN_KEY"]:
+        TokenVault(app.config["TOKEN_KEY"])
+    app.config["DATABASE"] = Path(app.config["DATA_DIR"]) / f"{mode}.db"
+    migrate(app.config["DATABASE"])
+    app.session_interface = BrowserSessionStore()
+
+    @app.after_request
+    def protect_api(response):
+        if request.path.startswith("/api/"):
+            response.cache_control.no_store = True
+        return response
+
+    @app.before_request
+    def resolve_session():
+        if not request.path.startswith("/api/") or request.path == "/api/v1/healthz":
+            return None
+        g.mode = "demo" if mode == "test" else mode
+        g.user_id = session.get("user_id")
+        if g.user_id:
+            with transaction(app.config["DATABASE"]) as db:
+                if not db.execute("SELECT id FROM users WHERE id = ?", (g.user_id,)).fetchone():
+                    session.clear()
+                    g.user_id = None
+        if g.mode == "demo" and not g.user_id:
+            g.user_id = secrets.token_hex(16)
+            with transaction(app.config["DATABASE"], write=True) as db:
+                db.execute("INSERT INTO users (id) VALUES (?)", (g.user_id,))
+            session["user_id"] = g.user_id
+        if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            csrf = session.get("csrf_token")
+            sent = request.headers.get("X-CSRF-Token")
+            if not csrf or not sent or not secrets.compare_digest(csrf.encode(), sent.encode()):
+                return api_error("csrf", "Reload the page and try again.", 403)
+        return None
+
+    @app.errorhandler(ValidationError)
+    def invalid_input(_error):
+        return api_error("invalid_input", "Check the requested dates or values.", 400)
+
+    @app.errorhandler(ProviderError)
+    def provider_failure(error):
+        codes = {"GOOGLE_NOT_CONFIGURED": 503, "MISSING_SCOPE": 403, "RECONNECT_REQUIRED": 401}
+        return api_error(error.code.lower(), error.message, codes.get(error.code, 502))
+
+    @app.get("/api/v1/session")
+    def session_info():
+        if "csrf_token" not in session:
+            session["csrf_token"] = secrets.token_urlsafe(32)
+        scopes, can_refresh = (
+            google_connection.capabilities(g.user_id)
+            if g.mode == "live"
+            else (
+                {"steps": True, "sleep": True, "calendar": True},
+                False,
+            )
+        )
+        return {
+            "mode": g.mode,
+            "connected": bool(g.user_id),
+            "csrf_token": session["csrf_token"],
+            "today": today().isoformat(),
+            "timezone": app.config["TIMEZONE"],
+            "capabilities": scopes,
+            "can_refresh": can_refresh,
+            "google_configured": g.mode == "live" and google_connection.oauth_ready(),
+        }
+
+    @app.post("/api/v1/google/connect")
+    def google_connect():
+        if g.mode != "live":
+            return api_error("demo_mode", "This demo uses synthetic data.", 409)
+        return {"authorization_url": google_connection.begin(g.user_id)}
+
+    @app.get("/api/v1/google/callback")
+    def google_callback():
+        if g.mode != "live":
+            return api_error("demo_mode", "This demo uses synthetic data.", 409)
+        destination = app.config["FRONTEND_ORIGIN"].rstrip("/") + "/"
+        try:
+            google_connection.complete(
+                request.args.get("code", ""),
+                request.args.get("state", ""),
+                denied="error" in request.args,
+            )
+        except ProviderError as error:
+            app.logger.info("Google consent did not complete (%s)", error.code)
+            destination += "?connection=failed"
+        response = redirect(destination, code=303)
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
+
+    @app.get("/api/v1/health/days")
+    def health_days():
+        query = request.args.to_dict()
+        scenario = query.pop("scenario", "routine") if g.mode == "demo" else "routine"
+        window = DateRange.model_validate(query)
+        if window.end_date > today():
+            return api_error("invalid_range", "Use completed local dates.", 400)
+        if g.mode == "demo":
+            if scenario not in {"routine", "sparse"}:
+                return api_error("invalid_scenario", "Choose a known demo health scenario.", 400)
+            return fixtures.health_days(window, today(), scenario=scenario)
+        if not g.user_id:
+            return api_error(
+                "not_connected", "Connect Google to retrieve your health records.", 401
+            )
+        return health.get_health_days(g.user_id, window.start_date, window.end_date)
+
+    @app.post("/api/v1/health/refresh")
+    def health_refresh():
+        window = DateRange.model_validate(request.get_json())
+        if window.end_date > today():
+            return api_error("invalid_range", "Use completed local dates.", 400)
+        if g.mode == "demo":
+            return fixtures.health_days(window, today())
+        if not g.user_id:
+            return api_error(
+                "not_connected", "Connect Google to retrieve your health records.", 401
+            )
+        return health.refresh_health(g.user_id, window)
+
+    @app.get("/api/v1/calendar/busy")
+    def calendar_busy():
+        query = request.args.to_dict()
+        scenario = query.pop("scenario", "busy") if g.mode == "demo" else None
+        window = CalendarRange.model_validate(query)
+        if g.mode == "demo":
+            if scenario not in {"busy", "empty", "denied"}:
+                return api_error("invalid_scenario", "Choose a known demo calendar scenario.", 400)
+            return fixtures.calendar_busy(window, today(), scenario=scenario)
+        if not g.user_id:
+            return api_error(
+                "not_connected", "Connect Google to retrieve calendar availability.", 401
+            )
+        return get_calendar_busy(g.user_id, window.start_date, window.end_date, window.timezone)
+
+    @app.get("/api/v1/healthz")
+    def healthcheck():
+        return {"status": "ok"}
+
+    @app.get("/api/v1/baselines")
+    def baseline_settings():
+        if not g.user_id:
+            return api_error("not_connected", "Connect Google to view baseline settings.", 401)
+        scenario = request.args.get("scenario", "routine")
+        if scenario not in ({"routine", "sparse"} if g.mode == "demo" else {"routine"}):
+            return api_error("invalid_scenario", "Choose a known demo health scenario.", 400)
+        return baselines.baseline_settings(g.user_id, today(), mode=g.mode, scenario=scenario)
+
+    @app.route("/api/v1/goals/<any(steps,sleep):metric>", methods=["PUT", "DELETE"])
+    def goal(metric):
+        if not g.user_id:
+            return api_error("not_connected", "Connect Google to save a goal.", 401)
+        value = None
+        if request.method == "PUT":
+            value = GoalInput.model_validate(request.get_json()).value
+            if metric == "sleep" and not 1 <= value <= 1440:
+                return api_error("invalid_input", "Use a value from 1 to 1440 minutes.", 400)
+        baselines.set_goal(g.user_id, metric, value)
+        return {"metric": metric, "goal": value}
+
+    return app

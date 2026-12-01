@@ -1,0 +1,26 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+*.sqlite*
+/wellahead-app/var/
+test-results/
+playwright-report/
+*.tsbuildinfo
+
+# Local agent notes and retired prototype
+.codex/
+AGENTS.md
+/DECISIONS.md
+/docs/wellahead-implementation-plan.md
+/docs/wellahead-mvp-spec.md
+/wellahead-mvp/

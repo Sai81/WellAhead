@@ -1,0 +1,118 @@
+import { useEffect, useState } from 'react'
+import { api, formatDate, offsetDate, write, type HealthDays, type Session } from './api'
+import { CalendarPanel } from './CalendarPanel'
+import { BaselinePanel } from './BaselinePanel'
+import { RecordsPanel } from './RecordsPanel'
+
+function healthWindow(session: Session) {
+  return { start_date: offsetDate(session.today, -21), end_date: session.today }
+}
+
+export function App() {
+  const [session, setSession] = useState<Session>()
+  const [health, setHealth] = useState<HealthDays>()
+  const [error, setError] = useState(() => new URLSearchParams(location.search).has('connection')
+    ? 'Google connection did not complete. Check your account and try again.' : '')
+  const [pending, setPending] = useState(false)
+  const [healthRevision, setHealthRevision] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    async function load() {
+      try {
+        const info = await api<Session>('/session')
+        if (!active) return
+        setSession(info)
+        if (!info.connected) return
+        const healthQuery = new URLSearchParams(healthWindow(info))
+        const days = await api<HealthDays>('/health/days?' + healthQuery)
+        if (active) setHealth(days)
+      } catch (problem) {
+        if (active) setError(problem instanceof Error ? problem.message : 'Could not load WellAhead.')
+      }
+    }
+    void load()
+    return () => { active = false }
+  }, [])
+
+  async function connect() {
+    if (!session) return
+    setPending(true)
+    setError('')
+    try {
+      const { authorization_url } = await write<{ authorization_url: string }>('/google/connect', 'POST', session)
+      location.assign(authorization_url)
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : 'Google connection failed.')
+      setPending(false)
+    }
+  }
+
+  async function refreshHealth() {
+    if (!session) return
+    setPending(true)
+    setError('')
+    try {
+      setHealth(await write<HealthDays>('/health/refresh', 'POST', session, healthWindow(session)))
+      setHealthRevision(revision => revision + 1)
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : 'Health refresh failed.')
+    } finally { setPending(false) }
+  }
+
+  const permissions = session?.capabilities
+  const fullyConnected = permissions?.steps && permissions.sleep && permissions.calendar && session?.can_refresh
+
+  return <>
+    <header className="topbar">
+      <div className="topbar-inner">
+        <a className="brand" href="/"><span className="brand-mark" aria-hidden="true" />WellAhead</a>
+        {session?.mode === 'demo' && <span className="badge">Synthetic demo data</span>}
+        {session?.mode === 'live' && session.connected && permissions && <details className="connection">
+          <summary className="badge">
+            <span className={fullyConnected ? 'connection-dot' : 'connection-dot attention'} aria-hidden="true" />
+            {fullyConnected ? 'Google connected' : 'Google access'}
+          </summary>
+          <div className="connection-menu">
+            <h2>Google connection</h2>
+            <ul>
+              <li>Steps <span>{permissions.steps ? 'Granted' : 'Missing'}</span></li>
+              <li>Sleep <span>{permissions.sleep ? 'Granted' : 'Missing'}</span></li>
+              <li>Calendar <span>{permissions.calendar ? 'Granted' : 'Missing'}</span></li>
+            </ul>
+            {!session.can_refresh && <p>Reconnect to enable offline refresh.</p>}
+            {session.google_configured && <button type="button" className="secondary" disabled={pending} onClick={connect}>Reconnect Google</button>}
+          </div>
+        </details>}
+      </div>
+    </header>
+    <main>
+      <div className="dashboard-heading">
+        <div>
+          <h1>Your routine</h1>
+          {session && <p className="dashboard-date">{formatDate(session.today, { weekday: 'long', month: 'long', day: 'numeric' })}</p>}
+        </div>
+        {session?.mode === 'live' && session.connected &&
+          <button type="button" disabled={pending || (!health && !error)} onClick={refreshHealth}>
+            {pending ? 'Refreshing…' : 'Refresh health data'}
+          </button>}
+      </div>
+      {error && <p className="dashboard-error" role="alert">{error}</p>}
+      {!session && !error && <p role="status">Loading WellAhead…</p>}
+      {session?.mode === 'live' && !session.connected && <section className="panel">
+        <h2>Connect your Google account</h2>
+        <p>Connect the account linked to Fitbit to see your steps, sleep, and calendar availability.</p>
+        {session.google_configured
+          ? <button disabled={pending} onClick={connect}>Connect Google</button>
+          : <p>Google OAuth configuration is required for live access.</p>}
+      </section>}
+      {session?.connected && <>
+        <BaselinePanel session={session} healthRevision={healthRevision} />
+        <div className="dashboard-grid">
+          <RecordsPanel health={health} timezone={session.timezone} loadFailed={Boolean(error && !health)} />
+          <CalendarPanel session={session} />
+        </div>
+      </>}
+    </main>
+  </>
+}

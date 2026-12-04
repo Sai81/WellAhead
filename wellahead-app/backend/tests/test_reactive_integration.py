@@ -1,0 +1,199 @@
+from datetime import datetime, timedelta
+
+import pytest
+from conftest import csrf_headers
+
+from app import create_app, reactive
+from app.reactive_agent import RuleBasedAgent
+
+ROUTE = "/api/v1/reactive"
+
+
+@pytest.fixture
+def browser(demo):
+    return demo, csrf_headers(demo)
+
+
+def diagnose(client, headers, **body):
+    return client.post(f"{ROUTE}/diagnose", headers=headers, json={"n_days": 7, **body})
+
+
+def overlaps(item, busy):
+    start, end = datetime.fromisoformat(item["start"]), datetime.fromisoformat(item["end"])
+    return any(
+        start < datetime.fromisoformat(b["end"]) and datetime.fromisoformat(b["start"]) < end
+        for b in busy
+    )
+
+
+def test_flagged_steps_lead_to_questions_then_a_plan_that_avoids_busy_times(browser):
+    client, headers = browser
+    result = diagnose(client, headers).json
+    assert result["status"] == "questions"
+    steps, sleep = result["comparisons"]
+    assert steps["flagged"] and steps["direction"] == "lower" and steps["usable_days"] == 6
+    assert None in [day["value"] for day in steps["daily"]]  # a missing day stays missing
+    assert not sleep["flagged"]
+    assert [q["id"] for q in result["questions"]] == ["q_steps"]
+    assert {"unwell", "other"} <= {o["id"] for o in result["questions"][0]["options"]}
+
+    planned = client.post(
+        f"{ROUTE}/answer",
+        headers=headers,
+        json={"session_id": result["session_id"],
+              "answers": [{"question_id": "q_steps", "option_id": "desk"}]},
+    ).json
+    assert planned["status"] == "plan"
+    plan = planned["plan"]
+    busy = [b for day in plan["calendar"]["days"] for b in day["busy"]]
+    timed = [item for item in plan["items"] if item["start"]]
+    assert timed and busy
+    assert not any(overlaps(item, busy) for item in timed)
+    assert all(plan["window"]["start_date"] <= i["date"] < plan["window"]["end_date"]
+               for i in plan["items"])
+
+    started = client.post(f"{ROUTE}/start", headers=headers,
+                          json={"session_id": result["session_id"]})
+    assert started.json["status"] == "started"
+    again = client.post(f"{ROUTE}/start", headers=headers,
+                        json={"session_id": result["session_id"]})
+    assert again.status_code == 409
+
+
+def test_sessions_belong_to_one_browser(browser):
+    client, headers = browser
+    session_id = diagnose(client, headers).json["session_id"]
+    other = client.application.test_client()
+    reply = other.post(
+        f"{ROUTE}/answer",
+        headers=csrf_headers(other),
+        json={"session_id": session_id,
+              "answers": [{"question_id": "q_steps", "option_id": "desk"}]},
+    )
+    assert reply.status_code == 404
+
+
+def test_sparse_history_and_bad_input_are_refused_without_a_session(browser):
+    client, headers = browser
+    sparse = diagnose(client, headers, health_scenario="sparse").json
+    assert sparse["status"] == "insufficient_data" and "session_id" not in sparse
+    assert diagnose(client, headers, n_days=8).status_code == 400
+    assert client.post(f"{ROUTE}/diagnose", json={"n_days": 7}).status_code == 403  # no CSRF
+
+    session_id = diagnose(client, headers).json["session_id"]
+    for answers in (
+        [{"question_id": "q_steps", "option_id": "made_up"}],
+        [{"question_id": "q_steps", "option_id": "other"}],  # needs a few words
+        [{"question_id": "q_sleep", "option_id": "desk"}],
+    ):
+        reply = client.post(f"{ROUTE}/answer", headers=headers,
+                            json={"session_id": session_id, "answers": answers})
+        assert reply.status_code == 400
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        ({"option_id": "unwell"}, reactive.SAFETY_MESSAGE),
+        ({"option_id": "other", "free_text": "I've had a fever all week"}, reactive.SAFETY_MESSAGE),
+        ({"option_id": "other", "free_text": "honestly I want to die"}, reactive.CRISIS_MESSAGE),
+    ],
+)
+def test_health_concerns_exit_routine_coaching(browser, answer, expected):
+    client, headers = browser
+    session_id = diagnose(client, headers).json["session_id"]
+    reply = client.post(
+        f"{ROUTE}/answer",
+        headers=headers,
+        json={"session_id": session_id, "answers": [{"question_id": "q_steps", **answer}]},
+    ).json
+    assert reply == {"status": "safety", "message": expected}
+
+
+def test_unknown_calendar_still_plans_without_fixed_times(browser):
+    client, headers = browser
+    result = diagnose(client, headers, calendar_scenario="denied", clarify=False).json
+    assert result["status"] == "plan"
+    assert result["past_calendar"]["status"] == "unavailable"
+    assert result["plan"]["calendar"]["days"] is None
+    assert result["plan"]["items"] and all(i["start"] is None for i in result["plan"]["items"])
+
+
+def test_revising_moves_a_walk_off_the_rejected_time_and_other_items(browser):
+    client, headers = browser
+    result = diagnose(client, headers, clarify=False).json
+    items = {i["id"]: i for i in result["plan"]["items"]}
+    original = items["walk_1"]
+    reply = client.post(
+        f"{ROUTE}/revise", headers=headers,
+        json={"session_id": result["session_id"], "item_id": "walk_1", "reason_id": "other_plans"},
+    )
+    revised = reply.json["item"]
+    assert revised["revised"] and revised["date"] != original["date"]
+    assert revised["date"] != items["walk_2"]["date"]
+
+
+def test_stable_routine_reports_no_change(tmp_path, clock, monkeypatch):
+    real = reactive.read_health
+
+    def steady(user, window, today, mode, scenario):
+        snapshot = real(user, window, today, mode, scenario)
+        for day in snapshot["days"]:
+            day["steps"], day["sleep_minutes"] = 6900, 450
+        return snapshot
+
+    monkeypatch.setattr(reactive, "read_health", steady)
+    client = create_app({"MODE": "test", "DATA_DIR": tmp_path, "CLOCK": lambda: clock[0],
+                         "TESTING": True}).test_client()
+    result = diagnose(client, csrf_headers(client)).json
+    assert result["status"] == "no_change"
+    assert not any(c["flagged"] for c in result["comparisons"])
+
+
+class SloppyAgent(RuleBasedAgent):
+    def follow_up_questions(self, context):
+        good = super().follow_up_questions(context)
+        return [{"id": "Bad Id", "text": "?", "options": []}, *good, *good]
+
+    def recovery_plan(self, context):
+        busy = datetime.fromisoformat(context["upcoming_calendar"]["days"][1]["busy"][0]["start"])
+        return [
+            *super().recovery_plan(context),
+            {"id": "clash", "date": busy.date().isoformat(), "start": busy.isoformat(),
+             "end": (busy + timedelta(minutes=15)).isoformat(),
+             "title": "Walk", "rationale": "In a busy block"},
+            {"id": "late", "date": "2030-01-01", "title": "Out of range", "rationale": "x"},
+            {"title": "Missing fields"},
+        ]
+
+
+def test_agent_output_is_validated_before_it_reaches_the_student(tmp_path, clock):
+    client = create_app({"MODE": "test", "DATA_DIR": tmp_path, "CLOCK": lambda: clock[0],
+                         "TESTING": True, "REACTIVE_AGENT": SloppyAgent()}).test_client()
+    headers = csrf_headers(client)
+    result = diagnose(client, headers).json
+    assert [q["id"] for q in result["questions"]] == ["q_steps"]  # bad and duplicate dropped
+    plan = client.post(
+        f"{ROUTE}/answer", headers=headers,
+        json={"session_id": result["session_id"],
+              "answers": [{"question_id": "q_steps", "option_id": "desk"}]},
+    ).json["plan"]
+    assert plan["dropped"] == 3
+    assert {"clash", "late"}.isdisjoint(i["id"] for i in plan["items"])
+
+
+def test_start_rechecks_the_calendar(browser, monkeypatch):
+    client, headers = browser
+    result = diagnose(client, headers, clarify=False).json
+    walk = next(i for i in result["plan"]["items"] if i["start"])
+    real = reactive.read_calendar
+
+    def now_busy(*args):
+        calendar = real(*args)
+        calendar["busy"] = [*(calendar["busy"] or []), {"start": walk["start"], "end": walk["end"]}]
+        return calendar
+
+    monkeypatch.setattr(reactive, "read_calendar", now_busy)
+    reply = client.post(f"{ROUTE}/start", headers=headers,
+                        json={"session_id": result["session_id"]})
+    assert reply.status_code == 409 and reply.json["error"]["code"] == "calendar_conflict"

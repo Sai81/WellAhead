@@ -1,0 +1,75 @@
+import { itemWhen } from './format'
+import type { ItemStatus, Phase } from './reactiveState'
+import type { PlanItem } from './types'
+
+const REASONS = [
+  { id: 'commute', label: 'That’s my commute' },
+  { id: 'too_tired', label: 'Too tired then' },
+  { id: 'other_plans', label: 'I have other plans' },
+]
+
+export function PlanCard({ items, status, problems, phase, undecided, followUpAt, today, timezone, onAccept, onReject, onReason, onStart }: {
+  items: PlanItem[]
+  status: Record<string, ItemStatus>
+  problems: Record<string, string>
+  phase: Phase
+  undecided: number
+  followUpAt: string | null
+  today: string
+  timezone: string
+  onAccept: (id: string) => void
+  onReject: (id: string) => void
+  onReason: (id: string, reason: string) => void
+  onStart: () => void
+}) {
+  const followUp = followUpAt && new Intl.DateTimeFormat(undefined, {
+    timeZone: timezone, weekday: 'long', hour: 'numeric', minute: '2-digit',
+  }).format(new Date(followUpAt))
+
+  return <article className="panel rx-card rx-plan" aria-labelledby="rx-plan">
+    <div className="section-heading">
+      <h2 id="rx-plan"><span className="rx-step">4</span> Your 3-day plan</h2>
+      <p className="muted small">Checked against your calendar</p>
+    </div>
+    <ul className="rx-items">
+      {items.map(item => {
+        const state = status[item.id] ?? 'pending'
+        const when = itemWhen(item, today, timezone)
+        return <li key={item.id} className={`rx-item rx-${state}`} aria-label={item.title}>
+          <div className="rx-item-row">
+            <div className="rx-when"><strong>{when.day}</strong><span>{when.time}</span></div>
+            <div className="rx-what">
+              <h3>{item.title}</h3>
+              <p className="muted small">{item.rationale}</p>
+              {item.needs_calendar_check && <p className="warning small">Calendar unavailable: check this time yourself.</p>}
+            </div>
+            <div className="rx-item-actions">
+              {phase === 'reviewing' && state === 'pending' && <>
+                <button type="button" className="secondary" onClick={() => onAccept(item.id)}>Looks good</button>
+                <button type="button" className="plain" onClick={() => onReject(item.id)}>Doesn’t fit</button>
+              </>}
+              {state === 'accepted' && <span className="rx-ok">Accepted ✓</span>}
+              {state === 'revised' && <span className="rx-ok">Revised ✓</span>}
+              {state === 'revising' && <span className="muted small" role="status">Finding another option…</span>}
+            </div>
+          </div>
+          {state === 'asking' && <div className="rx-reasons" role="group" aria-label={`Why ${item.title} doesn’t fit`}>
+            <span className="muted small">What’s wrong with this?</span>
+            {REASONS.map(reason => <button key={reason.id} type="button" className="rx-chip rx-small"
+              onClick={() => onReason(item.id, reason.id)}>{reason.label}</button>)}
+            {problems[item.id] && <p className="warning small" role="alert">{problems[item.id]}</p>}
+          </div>}
+        </li>
+      })}
+    </ul>
+    {(phase === 'reviewing' || phase === 'starting') && <div className="rx-start">
+      <button type="button" className="rx-primary" disabled={undecided > 0 || phase === 'starting'} onClick={onStart}>
+        {phase === 'starting' ? 'Starting…' : 'Start 3-day plan'}
+      </button>
+      <span className="muted small">{undecided > 0 ? `Review each item first (${undecided} left).` : 'You can stop or change it any time.'}</span>
+    </div>}
+    {phase === 'started' && <p className="rx-started" role="status">
+      Plan started. I’ll check in {followUp ?? 'in a few days'} to ask how it went. Nothing is added to your Google Calendar.
+    </p>}
+  </article>
+}

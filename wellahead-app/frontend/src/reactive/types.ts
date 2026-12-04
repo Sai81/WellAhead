@@ -1,0 +1,77 @@
+// Shapes returned by /api/v1/reactive/* (backend/app/reactive.py).
+import type { Metric } from '../api'
+
+export type Comparison = {
+  metric: Metric
+  unit: 'steps' | 'minutes'
+  recent: number | null
+  usual: number | null
+  goal: number | null
+  change: number | null // -0.37 = 37% below usual
+  direction: 'lower' | 'higher' | null
+  flagged: boolean
+  status: 'compared' | 'no_usual' | 'too_few_days'
+  usable_days: number
+  total_days: number
+  required_days: number
+  daily: { date: string; value: number | null }[] // null = no record, never zero
+  evidence_id: string
+}
+
+export type DayBusy = { date: string; busy: { start: string; end: string }[]; busy_minutes: number }
+
+export type GroupedCalendar = {
+  status: 'ready' | 'unavailable'
+  error_code: string | null
+  days: DayBusy[] | null
+}
+
+export type Question = {
+  id: string
+  text: string
+  options: { id: string; label: string }[]
+  allow_free_text: boolean
+  evidence_refs: string[]
+  why: string | null
+}
+
+export type Answer = { question_id: string; option_id: string; free_text?: string }
+
+export type PlanItem = {
+  id: string
+  date: string
+  start: string | null
+  end: string | null
+  repeat: 'once' | 'daily'
+  title: string
+  rationale: string
+  evidence_refs: string[]
+  revised: boolean
+  needs_calendar_check: boolean
+}
+
+export type Plan = {
+  window: { start_date: string; end_date: string }
+  calendar: GroupedCalendar
+  items: PlanItem[]
+  dropped: number
+}
+
+type DateWindow = { start_date: string; end_date: string }
+type Evidence = { window: DateWindow; reference: DateWindow; comparisons: Comparison[] }
+
+export type DiagnoseResponse = Evidence & (
+  | { status: 'questions'; session_id: string; past_calendar: GroupedCalendar; questions: Question[] }
+  | { status: 'plan'; session_id: string; past_calendar: GroupedCalendar; plan: Plan }
+  | { status: 'no_change'; message: string }
+  | { status: 'insufficient_data'; message: string }
+)
+
+export type AnswerResponse = { status: 'plan'; plan: Plan } | { status: 'safety'; message: string }
+
+export type DiagnoseRequest = {
+  n_days: number
+  clarify: boolean
+  health_scenario?: 'routine' | 'sparse'
+  calendar_scenario?: 'busy' | 'empty' | 'denied'
+}

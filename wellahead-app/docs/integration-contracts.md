@@ -43,3 +43,21 @@ Use `GET /api/v1/calendar/busy` with the requested dates and an IANA `timezone`,
 | Plan feedback (Sreya) | The availability result to check proposed activity times. Plan and feedback storage belong to the journey implementation. |
 
 In demo mode, add `scenario=sparse` to a health or baseline read to test insufficient data. Calendar accepts `scenario=busy`, `empty`, or `denied`. All synthetic dates follow the app's local clock. See [sample responses](synthetic-responses.json) generated through these routes with a fixed test clock.
+
+## Reactive check-in (Back on track)
+
+The **Back on track** view (`frontend/src/reactive/`, open with `#back-on-track`) calls four `POST` routes under `/api/v1/reactive`. All of them need the session cookie and `X-CSRF-Token`. Handlers live in `backend/app/reactive.py`. The routes are in `reactive_routes.py`, and the model-facing part is in `reactive_agent.py`.
+
+| Route | Body | Returns |
+|---|---|---|
+| `diagnose` | `{"n_days": 3–7, "clarify": true}`, plus `health_scenario` and `calendar_scenario` in demo mode | `status` is `questions`, `plan`, `no_change` or `insufficient_data`, with `comparisons`, `window` and `reference`. When a metric is flagged it also returns `past_calendar` and a `session_id`. |
+| `answer` | `{"session_id", "answers": [{"question_id", "option_id", "free_text"?}]}` | `{"status": "plan", "plan"}` or `{"status": "safety", "message"}` |
+| `revise` | `{"session_id", "item_id", "reason_id": "commute" \| "too_tired" \| "other_plans"}` | `{"item"}`, or 422 `no_alternative` |
+| `start` | `{"session_id"}` | `{"status": "started", "follow_up_at"}`, or 409 `calendar_conflict` if a planned time is now busy |
+
+- **Comparison.** The recent window is the last `n_days` completed dates (at most 7, so it never overlaps the Your usual reference window). Each metric's average over recorded days is compared with Your usual. Missing days are excluded, never counted as zero. A metric needs at least half the window recorded (minimum 2 days). It is `flagged` when the change reaches `THRESHOLDS` in `reactive.py`: 20% for steps and 10% for sleep. These are starting values for the team to tune.
+- **Calendars.** `past_calendar` and `plan.calendar` group busy periods by local date (`days[].busy`, `busy_minutes`). Busy periods that cross midnight are split. `days: null` means the calendar is unavailable. The plan then uses items without fixed times.
+- **Agent.** `first_prompt` and `second_prompt` in `reactive_agent.py` are the two reactive prompts. `RuleBasedAgent` is the deterministic stand-in used by default and in tests. To use a model, set `app.config["REACTIVE_AGENT"]` to an object with `follow_up_questions`, `recovery_plan` and `revise_item`. `LLMAgent` shows the shape. Agent output is validated before use. Invalid or duplicate questions are dropped, with at most 2 kept, and each must offer an `other` option. Plan items are dropped if they fall outside the 3-day window, overlap a busy period, or run longer than 60 minutes. `plan.dropped` counts the removed items.
+- **Safety.** An `unwell` answer, or free text that mentions illness or self-harm, returns `status: "safety"` with a fixed, reviewed message and no plan.
+- **Storage.** Sessions are stored in `reactive_sessions` (migration 005) and scoped to the user. Each one records the context sent to the agent, the answers, the plan, and when it started, for the evaluation and for later follow-up.
+- **Evaluation.** In demo mode, **Testing options** on the page switches off clarification (`clarify: false` goes straight to a plan) and selects the synthetic scenarios.

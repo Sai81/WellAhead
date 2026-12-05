@@ -1,0 +1,576 @@
+"""Reactive journey ("Getting back on track").
+
+1. Compare the last n completed days with "Your usual" for each metric.
+2. If a metric changed enough, read past busy periods and ask the agent for follow-up questions.
+3. With the student's answers, read upcoming busy periods and ask the agent for a recovery plan.
+4. Validate every agent output here before it reaches the student or the database.
+
+The agent (see reactive_agent.py) only proposes questions and plan items. Data access,
+thresholds, safety routing and calendar checks stay in this module.
+"""
+
+import datetime as dt
+import json
+import math
+import re
+import secrets
+from dataclasses import dataclass
+from statistics import mean
+from typing import Any, Literal, Protocol
+from zoneinfo import ZoneInfo
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+from . import baselines, fixtures, health
+from .calendar import get_calendar_busy
+from .contracts import CalendarBusy, CalendarRange, DateRange, Metric, Mode
+from .db import transaction
+from .google_connection import database
+
+# The recent window ends where "Your usual" begins, so n stays within the last 7 completed days.
+MIN_DAYS, MAX_DAYS = 3, 7
+PLAN_DAYS = 3
+MIN_RECENT_COVERAGE = 0.5
+# Relative change from "Your usual" that counts as a disruption. Tune with the team.
+THRESHOLDS: dict[Metric, float] = {"steps": 0.20, "sleep": 0.10}
+ACTIVE_HOURS = (8, 20)
+MIN_GAP_MINUTES = 30
+LEAD_MINUTES = 60  # don't suggest something that starts in the next hour
+MAX_QUESTIONS = 2
+MAX_ITEM_MINUTES = 60
+
+ID = r"^[a-z][a-z0-9_]{0,31}$"
+SAFETY_MESSAGE = (
+    "Feeling unwell matters more than steps or sleep targets, so WellAhead won’t suggest a "
+    "routine change right now. If it continues or gets worse, consider contacting campus "
+    "health services or a clinician."
+)
+CRISIS_MESSAGE = (
+    "It sounds like things are really hard right now, and WellAhead isn’t the right support "
+    "for this. If you might act on thoughts of harming yourself, call or text 988 (Suicide & "
+    "Crisis Lifeline, US) or contact your campus counseling service. If you’re in immediate "
+    "danger, call 911."
+)
+CRISIS_WORDS = re.compile(
+    r"\b(suicid\w*|kill myself|self[- ]?harm\w*|hurt myself|end my life|want to die)\b", re.I
+)
+CLINICAL_WORDS = re.compile(
+    r"\b(sick|ill|unwell|fever|flu|covid|injur\w*|pain\w*|dizz\w*|faint\w*|chest|"
+    r"breathless\w*|depress\w*|panic attack\w*|migraine\w*|medication|doctor)\b",
+    re.I,
+)
+
+
+class ReactiveError(Exception):
+    def __init__(self, code: str, message: str, status: int):
+        super().__init__(message)
+        self.code, self.message, self.status = code, message, status
+
+
+# ---------------------------------------------------------------- request bodies
+
+
+class DiagnoseInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    n_days: int = Field(strict=True, ge=MIN_DAYS, le=MAX_DAYS)
+    clarify: bool = True
+    # Demo mode only: synthetic scenarios from fixtures.py.
+    health_scenario: Literal["routine", "sparse"] = "routine"
+    calendar_scenario: Literal["busy", "empty", "denied"] = "busy"
+
+
+class AnswerIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question_id: str = Field(max_length=64)
+    option_id: str = Field(max_length=64)
+    free_text: str | None = Field(default=None, max_length=280)
+
+
+class AnswerInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    session_id: str = Field(max_length=64)
+    answers: list[AnswerIn] = Field(min_length=1, max_length=MAX_QUESTIONS)
+
+
+class ReviseInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    session_id: str = Field(max_length=64)
+    item_id: str = Field(max_length=64)
+    reason_id: Literal["commute", "too_tired", "other_plans"]
+
+
+class StartInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    session_id: str = Field(max_length=64)
+
+
+# ---------------------------------------------------------------- agent output schemas
+
+
+class Option(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(pattern=ID)
+    label: str = Field(min_length=1, max_length=60)
+
+
+class Question(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(pattern=ID)
+    text: str = Field(min_length=1, max_length=320)
+    options: list[Option] = Field(min_length=2, max_length=6)
+    allow_free_text: bool = True
+    evidence_refs: list[str] = Field(default_factory=list, max_length=8)
+    why: str | None = Field(default=None, max_length=240)
+
+    @model_validator(mode="after")
+    def usable_options(self):
+        ids = [option.id for option in self.options]
+        if len(set(ids)) != len(ids) or "other" not in ids:
+            raise ValueError("Options need unique ids and an 'other' choice.")
+        return self
+
+
+class PlanItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(pattern=ID)
+    date: dt.date
+    start: dt.datetime | None = None
+    end: dt.datetime | None = None
+    repeat: Literal["once", "daily"] = "once"
+    title: str = Field(min_length=1, max_length=90)
+    rationale: str = Field(min_length=1, max_length=200)
+    evidence_refs: list[str] = Field(default_factory=list, max_length=8)
+    revised: bool = False
+
+    @model_validator(mode="after")
+    def consistent_times(self):
+        if (self.start is None) != (self.end is None):
+            raise ValueError("Give both start and end, or neither.")
+        if self.start and self.end:
+            if self.start.tzinfo is None or self.end.tzinfo is None:
+                raise ValueError("Times need an offset.")
+            minutes = (self.end - self.start).total_seconds() / 60
+            if not 0 < minutes <= MAX_ITEM_MINUTES or self.start.date() != self.date:
+                raise ValueError("Timed items are short and on their own date.")
+        return self
+
+
+class ReactiveAgent(Protocol):
+    """What the backend needs from the model. See reactive_agent.py."""
+
+    def follow_up_questions(self, context: dict[str, Any]) -> list[dict[str, Any]]: ...
+
+    def recovery_plan(self, context: dict[str, Any]) -> list[dict[str, Any]]: ...
+
+    def revise_item(
+        self, context: dict[str, Any], item: dict[str, Any], reason_id: str
+    ) -> dict[str, Any]: ...
+
+
+# ---------------------------------------------------------------- data access
+
+
+def read_health(user: str, window: DateRange, today: dt.date, mode: Mode, scenario: str):
+    if mode == "demo":
+        return fixtures.health_days(window, today, scenario=scenario)
+    return health.get_health_days(user, window.start_date, window.end_date)
+
+
+def read_calendar(
+    user: str, start: dt.date, end: dt.date, tz: str, today: dt.date, mode: Mode, scenario: str
+) -> CalendarBusy:
+    window = CalendarRange(start_date=start, end_date=end, timezone=tz)
+    if mode == "demo":
+        return fixtures.calendar_busy(window, today, scenario=scenario)
+    return get_calendar_busy(user, start, end, tz)
+
+
+def busy_by_day(calendar: CalendarBusy, start: dt.date, end: dt.date, tz: str) -> dict:
+    """Group busy intervals by local date, splitting any that cross midnight."""
+    if calendar["status"] != "ready" or calendar["busy"] is None:
+        return {"status": "unavailable", "error_code": calendar["error_code"], "days": None}
+    zone = ZoneInfo(tz)
+    days: dict[dt.date, list[tuple[dt.datetime, dt.datetime]]] = {
+        start + dt.timedelta(days=i): [] for i in range((end - start).days)
+    }
+    for interval in calendar["busy"]:
+        first = dt.datetime.fromisoformat(interval["start"]).astimezone(zone)
+        last = dt.datetime.fromisoformat(interval["end"]).astimezone(zone)
+        while first < last:
+            midnight = dt.datetime.combine(first.date() + dt.timedelta(days=1), dt.time.min, zone)
+            segment_end = min(last, midnight)
+            if first.date() in days:
+                days[first.date()].append((first, segment_end))
+            first = segment_end
+    return {
+        "status": "ready",
+        "error_code": None,
+        "days": [
+            {
+                "date": day.isoformat(),
+                "busy": [{"start": a.isoformat(), "end": b.isoformat()} for a, b in segments],
+                "busy_minutes": int(sum((b - a).total_seconds() for a, b in segments) // 60),
+            }
+            for day, segments in days.items()
+        ],
+    }
+
+
+def _intervals(calendar: dict) -> list[tuple[dt.datetime, dt.datetime]]:
+    return [
+        (dt.datetime.fromisoformat(b["start"]), dt.datetime.fromisoformat(b["end"]))
+        for day in calendar["days"] or []
+        for b in day["busy"]
+    ]
+
+
+def free_gaps(calendar: dict, tz: str, after: dt.datetime) -> list[dict[str, str]]:
+    """Open stretches inside ACTIVE_HOURS. A gap is a candidate, not confirmed free time."""
+    if calendar["days"] is None:
+        return []
+    zone = ZoneInfo(tz)
+    after = after.astimezone(zone) + dt.timedelta(minutes=LEAD_MINUTES)
+    after = (after + dt.timedelta(minutes=-after.minute % 5)).replace(second=0, microsecond=0)
+    gaps = []
+    for day in calendar["days"]:
+        date = dt.date.fromisoformat(day["date"])
+        cursor = max(dt.datetime.combine(date, dt.time(ACTIVE_HOURS[0]), zone), after)
+        day_end = dt.datetime.combine(date, dt.time(ACTIVE_HOURS[1]), zone)
+        busy = sorted(
+            (dt.datetime.fromisoformat(b["start"]), dt.datetime.fromisoformat(b["end"]))
+            for b in day["busy"]
+        )
+        for start, end in [*busy, (day_end, day_end)]:
+            if min(start, day_end) - cursor >= dt.timedelta(minutes=MIN_GAP_MINUTES):
+                gaps.append({"start": cursor.isoformat(), "end": min(start, day_end).isoformat()})
+            cursor = max(cursor, end)
+    return gaps
+
+
+# ---------------------------------------------------------------- comparison
+
+
+def compare_metric(metric: Metric, days: list[dict], reference: dict, n_days: int) -> dict:
+    key = "steps" if metric == "steps" else "sleep_minutes"
+    values = [day[key] for day in days]
+    usable = [value for value in values if value is not None]  # missing is never zero
+    usual = reference["usual"]
+    needed = max(2, math.ceil(n_days * MIN_RECENT_COVERAGE))
+    recent = round(mean(usable)) if usable else None
+    if usual is None:
+        status = "no_usual"
+    elif len(usable) < needed:
+        status = "too_few_days"
+    else:
+        status = "compared"
+    change = round((recent - usual) / usual, 3) if status == "compared" and usual else None
+    return {
+        "metric": metric,
+        "unit": reference["unit"],
+        "recent": recent,
+        "usual": usual,
+        "goal": reference["goal"],
+        "change": change,
+        "direction": None if change is None else ("lower" if change < 0 else "higher"),
+        "flagged": change is not None and abs(change) >= THRESHOLDS[metric],
+        "status": status,
+        "usable_days": len(usable),
+        "total_days": n_days,
+        "required_days": needed,
+        "source_status": reference["source_status"],
+        "daily": [{"date": day["date"], "value": day[key]} for day in days],
+        "evidence_id": f"cmp_{metric}",
+    }
+
+
+# ---------------------------------------------------------------- validation & safety
+
+
+def validate_questions(raw: list[dict]) -> list[dict]:
+    questions = []
+    for item in raw[:MAX_QUESTIONS]:
+        try:
+            questions.append(Question.model_validate(item).model_dump(mode="json"))
+        except ValidationError:
+            continue
+    ids = [q["id"] for q in questions]
+    return [q for i, q in enumerate(questions) if q["id"] not in ids[:i]]
+
+
+def validate_plan(raw: list[dict], upcoming: dict, start: dt.date, end: dt.date):
+    """Keep items that parse, fall inside the plan window and avoid known busy times."""
+    busy = _intervals(upcoming)
+    items, dropped, seen = [], 0, set()
+    for candidate in raw:
+        candidate = {k: v for k, v in candidate.items() if k != "needs_calendar_check"}
+        try:
+            item = PlanItem.model_validate(candidate)
+        except ValidationError:
+            dropped += 1
+            continue
+        conflict = item.start is not None and any(
+            item.start < b_end and b_start < item.end for b_start, b_end in busy
+        )
+        if item.id in seen or not start <= item.date < end or conflict:
+            dropped += 1
+            continue
+        seen.add(item.id)
+        items.append(
+            item.model_dump(mode="json")
+            | {"needs_calendar_check": upcoming["days"] is None and item.start is not None}
+        )
+    return items, dropped
+
+
+def safety_message(answers: list[AnswerIn]) -> str | None:
+    text = " ".join(a.free_text or "" for a in answers)
+    if CRISIS_WORDS.search(text):
+        return CRISIS_MESSAGE
+    if any(a.option_id == "unwell" for a in answers) or CLINICAL_WORDS.search(text):
+        return SAFETY_MESSAGE
+    return None
+
+
+# ---------------------------------------------------------------- storage
+
+
+def _save(user: str, now: dt.datetime, status: str, context: dict) -> str:
+    session_id = secrets.token_urlsafe(16)
+    with transaction(database(), write=True) as db:
+        db.execute(
+            "INSERT INTO reactive_sessions (id, user_id, created_at, status, context) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (session_id, user, now.isoformat(), status, json.dumps(context)),
+        )
+    return session_id
+
+
+def _load(user: str, session_id: str, *, expect: str) -> dict:
+    with transaction(database()) as db:
+        row = db.execute(
+            "SELECT * FROM reactive_sessions WHERE id = ? AND user_id = ?", (session_id, user)
+        ).fetchone()
+    if not row:
+        raise ReactiveError("not_found", "Start a new check-in.", 404)
+    if row["status"] != expect:
+        raise ReactiveError("wrong_step", "This check-in has already moved on.", 409)
+    return {
+        "context": json.loads(row["context"]),
+        "plan": json.loads(row["plan"]) if row["plan"] else None,
+    }
+
+
+def _update(user: str, session_id: str, **fields) -> None:
+    encoded = {
+        key: json.dumps(value) if key in {"context", "answers", "plan"} else value
+        for key, value in fields.items()
+    }
+    assignments = ", ".join(f"{key} = ?" for key in encoded)
+    with transaction(database(), write=True) as db:
+        db.execute(
+            f"UPDATE reactive_sessions SET {assignments} WHERE id = ? AND user_id = ?",
+            (*encoded.values(), session_id, user),
+        )
+
+
+# ---------------------------------------------------------------- journey steps
+
+
+@dataclass(frozen=True)
+class Clock:
+    """Where and when the request happens."""
+
+    mode: Mode
+    today: dt.date
+    now: dt.datetime
+    timezone: str
+
+
+def _busiest(calendar: dict) -> list[dict]:
+    days = [d for d in calendar["days"] or [] if d["busy_minutes"] >= 240]
+    return sorted(days, key=lambda d: d["busy_minutes"], reverse=True)
+
+
+def _evening_busy(calendar: dict) -> list[str]:
+    return [
+        d["date"]
+        for d in calendar["days"] or []
+        if any(dt.datetime.fromisoformat(b["end"]).hour >= 20 for b in d["busy"])
+    ]
+
+
+def _build_plan(user: str, context: dict, clock: Clock, agent: ReactiveAgent) -> dict:
+    start, end = clock.today, clock.today + dt.timedelta(days=PLAN_DAYS)
+    calendar = read_calendar(
+        user, start, end, clock.timezone, clock.today, clock.mode, context["calendar_scenario"]
+    )
+    upcoming = busy_by_day(calendar, start, end, clock.timezone)
+    context["plan_window"] = {"start_date": start.isoformat(), "end_date": end.isoformat()}
+    context["upcoming_calendar"] = upcoming
+    context["free_gaps"] = free_gaps(upcoming, clock.timezone, clock.now)
+    items, dropped = validate_plan(agent.recovery_plan(context), upcoming, start, end)
+    return {"window": context["plan_window"], "calendar": upcoming, "items": items,
+            "dropped": dropped}
+
+
+def diagnose(user: str, body: DiagnoseInput, clock: Clock, agent: ReactiveAgent) -> dict:
+    n = body.n_days
+    window = DateRange(start_date=clock.today - dt.timedelta(days=n), end_date=clock.today)
+    reference = baselines.baseline_settings(
+        user, clock.today, mode=clock.mode, scenario=body.health_scenario
+    )
+    snapshot = read_health(user, window, clock.today, clock.mode, body.health_scenario)
+    refs = {item["metric"]: item for item in reference["metrics"]}
+    comparisons = [compare_metric(m, snapshot["days"], refs[m], n) for m in ("steps", "sleep")]
+    result: dict[str, Any] = {
+        "window": {"start_date": str(window.start_date), "end_date": str(window.end_date)},
+        "reference": {"start_date": reference["start_date"], "end_date": reference["end_date"]},
+        "comparisons": comparisons,
+    }
+
+    if not any(c["status"] == "compared" for c in comparisons):
+        not_fetched = all(c["source_status"] == "not_fetched" for c in comparisons)
+        return result | {
+            "status": "insufficient_data",
+            "message": "Refresh your health data on the dashboard, then try again."
+            if not_fetched
+            else "There aren’t enough recorded days yet to compare with your usual.",
+        }
+
+    if not any(c["flagged"] for c in comparisons):
+        return result | {
+            "status": "no_change",
+            "message": "Your sleep and steps are close to your usual. Nothing to change right now.",
+        }
+
+    past = busy_by_day(
+        read_calendar(user, window.start_date, window.end_date, clock.timezone, clock.today,
+                      clock.mode, body.calendar_scenario),
+        window.start_date, window.end_date, clock.timezone,
+    )
+    context: dict[str, Any] = {
+        "today": clock.today.isoformat(),
+        "timezone": clock.timezone,
+        "n_days": n,
+        "clarify": body.clarify,
+        "calendar_scenario": body.calendar_scenario,
+        "window": result["window"],
+        "comparisons": comparisons,
+        "flagged": [c["metric"] for c in comparisons if c["flagged"]],
+        "past_calendar": past,
+        "busiest_days": _busiest(past),
+        "evening_busy_days": _evening_busy(past),
+        "answers": [],
+    }
+    result["past_calendar"] = past
+
+    questions = validate_questions(agent.follow_up_questions(context)) if body.clarify else []
+    if questions:
+        context["questions"] = questions
+        return result | {
+            "status": "questions",
+            "session_id": _save(user, clock.now, "questions", context),
+            "questions": questions,
+        }
+
+    # No clarification (evaluation baseline), or the agent had nothing to ask.
+    session_id = _save(user, clock.now, "planned", context)
+    plan = _build_plan(user, context, clock, agent)
+    _update(user, session_id, context=context, plan=plan)
+    return result | {"status": "plan", "session_id": session_id, "plan": plan}
+
+
+def answer(user: str, body: AnswerInput, clock: Clock, agent: ReactiveAgent) -> dict:
+    stored = _load(user, body.session_id, expect="questions")
+    context = stored["context"]
+    questions = {q["id"]: q for q in context["questions"]}
+    given = {a.question_id: a for a in body.answers}
+    if set(given) != set(questions):
+        raise ReactiveError("invalid_input", "Answer each question once.", 400)
+    for question_id, reply in given.items():
+        options = {o["id"]: o["label"] for o in questions[question_id]["options"]}
+        if reply.option_id not in options:
+            raise ReactiveError("invalid_input", "Choose one of the listed answers.", 400)
+        if reply.option_id == "other" and not (reply.free_text or "").strip():
+            raise ReactiveError("invalid_input", "Add a few words for “Something else”.", 400)
+
+    answers = [
+        {
+            "question_id": a.question_id,
+            "question": questions[a.question_id]["text"],
+            "option_id": a.option_id,
+            "option": next(
+                o["label"] for o in questions[a.question_id]["options"] if o["id"] == a.option_id
+            ),
+            "free_text": (a.free_text or "").strip() or None,
+        }
+        for a in body.answers
+    ]
+    message = safety_message(body.answers)
+    if message:
+        _update(user, body.session_id, status="safety", answers=answers)
+        return {"status": "safety", "message": message}
+
+    context["answers"] = answers
+    plan = _build_plan(user, context, clock, agent)
+    _update(user, body.session_id, status="planned", context=context, answers=answers, plan=plan)
+    return {"status": "plan", "plan": plan}
+
+
+def revise(user: str, body: ReviseInput, agent: ReactiveAgent) -> dict:
+    stored = _load(user, body.session_id, expect="planned")
+    context, plan = stored["context"], stored["plan"]
+    current = next((i for i in plan["items"] if i["id"] == body.item_id), None)
+    if current is None:
+        raise ReactiveError("not_found", "That plan item no longer exists.", 404)
+    others = [i for i in plan["items"] if i["id"] != body.item_id]
+    context["plan_items"] = others
+    raw = agent.revise_item(context, current, body.reason_id)
+    start = dt.date.fromisoformat(plan["window"]["start_date"])
+    end = dt.date.fromisoformat(plan["window"]["end_date"])
+    # Also keep the revision off the other plan items' times.
+    blocked = {
+        "days": (plan["calendar"]["days"] or [])
+        + [{"date": i["date"], "busy": [{"start": i["start"], "end": i["end"]}], "busy_minutes": 0}
+           for i in others if i["start"]]
+    }
+    items, _ = validate_plan([raw | {"id": current["id"], "revised": True}], blocked, start, end)
+    if not items:
+        raise ReactiveError("no_alternative", "No other time fits. Try a different reason.", 422)
+    unknown_calendar = plan["calendar"]["days"] is None
+    revised = items[0] | {"needs_calendar_check": unknown_calendar and bool(items[0]["start"])}
+    plan["items"] = [revised if i["id"] == current["id"] else i for i in plan["items"]]
+    _update(user, body.session_id, plan=plan)
+    return {"item": revised}
+
+
+def start(user: str, body: StartInput, clock: Clock) -> dict:
+    stored = _load(user, body.session_id, expect="planned")
+    context, plan = stored["context"], stored["plan"]
+    start_date = dt.date.fromisoformat(plan["window"]["start_date"])
+    end_date = dt.date.fromisoformat(plan["window"]["end_date"])
+    # Calendars change. Check timed items against a fresh read before starting.
+    fresh = busy_by_day(
+        read_calendar(user, start_date, end_date, clock.timezone, clock.today, clock.mode,
+                      context["calendar_scenario"]),
+        start_date, end_date, clock.timezone,
+    )
+    busy = _intervals(fresh)
+    clashes = [
+        i["id"] for i in plan["items"] if i["start"] and any(
+            dt.datetime.fromisoformat(i["start"]) < b_end
+            and b_start < dt.datetime.fromisoformat(i["end"])
+            for b_start, b_end in busy
+        )
+    ]
+    if clashes:
+        raise ReactiveError(
+            "calendar_conflict",
+            "Your calendar changed and a planned time is now busy. Mark it “Doesn’t fit” to "
+            "pick another time.",
+            409,
+        )
+    zone = ZoneInfo(clock.timezone)
+    follow_up = dt.datetime.combine(end_date - dt.timedelta(days=1), dt.time(19), zone)
+    _update(user, body.session_id, status="started", started_at=clock.now.isoformat())
+    return {"status": "started", "follow_up_at": follow_up.isoformat()}

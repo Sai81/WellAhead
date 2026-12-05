@@ -3,6 +3,10 @@ import { api, formatDate, offsetDate, write, type HealthDays, type Session } fro
 import { CalendarPanel } from './CalendarPanel'
 import { BaselinePanel } from './BaselinePanel'
 import { RecordsPanel } from './RecordsPanel'
+import { ReactiveView } from './reactive/ReactiveView'
+
+type View = 'dashboard' | 'reactive'
+const viewFromHash = (): View => (location.hash === '#back-on-track' ? 'reactive' : 'dashboard')
 
 function healthWindow(session: Session) {
   return { start_date: offsetDate(session.today, -21), end_date: session.today }
@@ -15,6 +19,13 @@ export function App() {
     ? 'Google connection did not complete. Check your account and try again.' : '')
   const [pending, setPending] = useState(false)
   const [healthRevision, setHealthRevision] = useState(0)
+  const [view, setView] = useState(viewFromHash)
+
+  useEffect(() => {
+    const onHashChange = () => setView(viewFromHash())
+    addEventListener('hashchange', onHashChange)
+    return () => removeEventListener('hashchange', onHashChange)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -67,6 +78,10 @@ export function App() {
     <header className="topbar">
       <div className="topbar-inner">
         <a className="brand" href="/"><span className="brand-mark" aria-hidden="true" />WellAhead</a>
+        {session?.connected && <nav className="view-nav" aria-label="Views">
+          <a href="#" aria-current={view === 'dashboard' ? 'page' : undefined}>Dashboard</a>
+          <a href="#back-on-track" aria-current={view === 'reactive' ? 'page' : undefined}>Back on track</a>
+        </nav>}
         {session?.mode === 'demo' && <span className="badge">Synthetic demo data</span>}
         {session?.mode === 'live' && session.connected && permissions && <details className="connection">
           <summary className="badge">
@@ -87,31 +102,41 @@ export function App() {
       </div>
     </header>
     <main>
-      <div className="dashboard-heading">
-        <div>
-          <h1>Your routine</h1>
-          {session && <p className="dashboard-date">{formatDate(session.today, { weekday: 'long', month: 'long', day: 'numeric' })}</p>}
+      {view === 'reactive' && session?.connected ? <>
+        <div className="dashboard-heading">
+          <div>
+            <h1>Back on track</h1>
+            <p className="dashboard-date">Spot a change in your routine and plan a small way back.</p>
+          </div>
         </div>
-        {session?.mode === 'live' && session.connected &&
-          <button type="button" disabled={pending || (!health && !error)} onClick={refreshHealth}>
-            {pending ? 'Refreshing…' : 'Refresh health data'}
-          </button>}
-      </div>
-      {error && <p className="dashboard-error" role="alert">{error}</p>}
-      {!session && !error && <p role="status">Loading WellAhead…</p>}
-      {session?.mode === 'live' && !session.connected && <section className="panel">
-        <h2>Connect your Google account</h2>
-        <p>Connect the account linked to Fitbit to see your steps, sleep, and calendar availability.</p>
-        {session.google_configured
-          ? <button disabled={pending} onClick={connect}>Connect Google</button>
-          : <p>Google OAuth configuration is required for live access.</p>}
-      </section>}
-      {session?.connected && <>
-        <BaselinePanel session={session} healthRevision={healthRevision} />
-        <div className="dashboard-grid">
-          <RecordsPanel health={health} timezone={session.timezone} loadFailed={Boolean(error && !health)} />
-          <CalendarPanel session={session} />
+        <ReactiveView session={session} />
+      </> : <>
+        <div className="dashboard-heading">
+          <div>
+            <h1>Your routine</h1>
+            {session && <p className="dashboard-date">{formatDate(session.today, { weekday: 'long', month: 'long', day: 'numeric' })}</p>}
+          </div>
+          {session?.mode === 'live' && session.connected &&
+            <button type="button" disabled={pending || (!health && !error)} onClick={refreshHealth}>
+              {pending ? 'Refreshing…' : 'Refresh health data'}
+            </button>}
         </div>
+        {error && <p className="dashboard-error" role="alert">{error}</p>}
+        {!session && !error && <p role="status">Loading WellAhead…</p>}
+        {session?.mode === 'live' && !session.connected && <section className="panel">
+          <h2>Connect your Google account</h2>
+          <p>Connect the account linked to Fitbit to see your steps, sleep, and calendar availability.</p>
+          {session.google_configured
+            ? <button disabled={pending} onClick={connect}>Connect Google</button>
+            : <p>Google OAuth configuration is required for live access.</p>}
+        </section>}
+        {session?.connected && <>
+          <BaselinePanel session={session} healthRevision={healthRevision} />
+          <div className="dashboard-grid">
+            <RecordsPanel health={health} timezone={session.timezone} loadFailed={Boolean(error && !health)} />
+            <CalendarPanel session={session} />
+          </div>
+        </>}
       </>}
     </main>
   </>

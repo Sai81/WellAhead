@@ -1,0 +1,82 @@
+import { useReducer } from 'react'
+import { write, type Session } from '../api'
+import { canSubmit, initialState, reducer, undecided, type Phase } from './reactiveState'
+import type { AnswerResponse, DiagnoseRequest, DiagnoseResponse, PlanItem } from './types'
+
+const message = (problem: unknown, fallback: string) => (problem instanceof Error ? problem.message : fallback)
+
+/** Connects the reducer to /api/v1/reactive. Components only call these handlers. */
+export function useReactiveFlow(session: Session) {
+  const [state, dispatch] = useReducer(reducer, initialState)
+
+  async function call<T>(path: string, body: unknown, backTo: Phase): Promise<T | undefined> {
+    try {
+      return await write<T>('/reactive' + path, 'POST', session, body)
+    } catch (problem) {
+      dispatch({ type: 'failed', message: message(problem, 'Something went wrong.'), backTo })
+      return undefined
+    }
+  }
+
+  async function run() {
+    dispatch({ type: 'diagnose_start' })
+    const body = session.mode === 'demo'
+      ? state.settings
+      : { n_days: state.settings.n_days, clarify: state.settings.clarify }
+    const res = await call<DiagnoseResponse>('/diagnose', body, 'ended')
+    if (res) dispatch({ type: 'diagnose_done', res })
+  }
+
+  async function submitAnswers() {
+    const step = state.timeline.find(s => s.kind === 'questions')
+    if (!state.sessionId || step?.kind !== 'questions' || !canSubmit(state)) return
+    const answers = step.questions.map(q => {
+      const answer = state.answers[q.id]
+      return { ...answer, free_text: answer.free_text?.trim() || undefined }
+    })
+    const summary = step.questions.map(q => {
+      const answer = state.answers[q.id]
+      const label = q.options.find(o => o.id === answer.option_id)?.label ?? ''
+      return answer.free_text?.trim() ? `${label}: “${answer.free_text.trim()}”` : label
+    }).join(' · ')
+    dispatch({ type: 'answer_start', summary })
+    const res = await call<AnswerResponse>('/answer', { session_id: state.sessionId, answers }, 'ended')
+    if (res) dispatch({ type: 'answer_done', res })
+  }
+
+  async function revise(itemId: string, reasonId: string) {
+    if (!state.sessionId) return
+    dispatch({ type: 'item', itemId, status: 'revising' })
+    try {
+      const { item } = await write<{ item: PlanItem }>('/reactive/revise', 'POST', session,
+        { session_id: state.sessionId, item_id: itemId, reason_id: reasonId })
+      dispatch({ type: 'item_revised', item })
+    } catch (problem) {
+      dispatch({ type: 'item', itemId, status: 'asking', problem: message(problem, 'Couldn’t find another time.') })
+    }
+  }
+
+  async function startPlan() {
+    if (!state.sessionId || undecided(state) > 0) return
+    dispatch({ type: 'start' })
+    const res = await call<{ follow_up_at: string }>('/start', { session_id: state.sessionId }, 'reviewing')
+    if (res) dispatch({ type: 'started', followUpAt: res.follow_up_at })
+  }
+
+  return {
+    state,
+    canSubmit: canSubmit(state),
+    undecided: undecided(state),
+    setSettings: (settings: Partial<DiagnoseRequest>) => dispatch({ type: 'settings', settings }),
+    pick: (questionId: string, optionId: string) => dispatch({ type: 'pick', questionId, optionId }),
+    setFreeText: (questionId: string, text: string) => dispatch({ type: 'free_text', questionId, text }),
+    accept: (itemId: string) => dispatch({ type: 'item', itemId, status: 'accepted' }),
+    reject: (itemId: string) => dispatch({ type: 'item', itemId, status: 'asking' }),
+    run,
+    submitAnswers,
+    revise,
+    startPlan,
+  }
+}
+
+export type ReactiveFlow = ReturnType<typeof useReactiveFlow>

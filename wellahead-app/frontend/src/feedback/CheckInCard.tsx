@@ -28,11 +28,13 @@ type Suggestion = {
 }
 type Reflection = {
   reflection_id: string
+  item_id: string
   com_b: string | null
   technique: { code: string; name: string } | null
   message: string
   suggestion: Suggestion | null
 }
+type Decision = 'kept' | 'dismissed'
 
 const OUTCOMES: { id: Outcome; label: string }[] = [
   { id: 'done', label: 'Did it' },
@@ -47,8 +49,10 @@ const FIT_NOTE: Record<Suggestion['fit'], string> = {
   flexible: '',
 }
 
-const COM_B: Record<string, string> = {
-  capability: 'capability', opportunity: 'opportunity', motivation: 'motivation',
+function omit<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const copy = { ...record }
+  delete copy[key]
+  return copy
 }
 
 function problemText(error: unknown, fallback: string) {
@@ -76,39 +80,87 @@ export function CheckIns({ session, refreshKey }: { session: Session; refreshKey
     <CheckInCard key={c.session_id} checkin={c} session={session} catalog={catalog} />)}</>
 }
 
+/**
+ * The check-in. Picking "Skipped it" or "Didn't fit" opens the barrier question for that item
+ * straight away; the follow-up question appears once a barrier is picked. Saving stores the
+ * outcomes, then turns each item's answers into a suggestion to keep or dismiss.
+ */
 export function CheckInCard({ checkin, session, catalog }:
   { checkin: CheckIn; session: Session; catalog: Catalog | null }) {
-  const [answers, setAnswers] = useState<Record<string, Outcome>>({})
+  const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({})
+  const [barriers, setBarriers] = useState<Record<string, string>>({})
+  const [answers, setAnswers] = useState<Record<string, string>>({})
   const [notes, setNotes] = useState<Record<string, string>>({})
-  const [phase, setPhase] = useState<'answering' | 'saving' | 'reflecting' | 'finished'>('answering')
-  const [step, setStep] = useState(0)
-  const [kept, setKept] = useState(0)
+  const [phase, setPhase] = useState<'answering' | 'saving' | 'suggestions' | 'finished'>('answering')
+  const [outcomesSaved, setOutcomesSaved] = useState(false)
+  const [results, setResults] = useState<Record<string, Reflection>>({})
+  const [decisions, setDecisions] = useState<Record<string, Decision>>({})
   const [problem, setProblem] = useState<string | null>(null)
-  const ready = checkin.items.every(i => answers[i.id])
-  const done = checkin.items.filter(i => answers[i.id] === 'done').length
+
+  const missed = (id: string) => outcomes[id] !== undefined && outcomes[id] !== 'done'
+  // Missed items need both questions answered when the catalog loaded. Done items: optional.
+  const itemReady = (id: string) =>
+    outcomes[id] !== undefined && (!missed(id) || !catalog || Boolean(barriers[id] && answers[id]))
+  const ready = checkin.items.every(i => itemReady(i.id))
+  const anyMissed = checkin.items.some(i => missed(i.id))
+  const done = checkin.items.filter(i => outcomes[i.id] === 'done').length
+  const kept = Object.values(decisions).filter(d => d === 'kept').length
+
+  function pickOutcome(id: string, outcome: Outcome) {
+    setOutcomes({ ...outcomes, [id]: outcome })
+    setBarriers(current => omit(current, id))
+    setAnswers(current => omit(current, id))
+  }
+
+  function pickBarrier(id: string, barrier: string) {
+    setBarriers({ ...barriers, [id]: barrier })
+    setAnswers(current => omit(current, id))
+  }
+
+  function toggleAnswer(id: string, answer: string) {
+    setAnswers(current => current[id] === answer && !missed(id)
+      ? omit(current, id)  // the optional done-item question can be unselected
+      : { ...current, [id]: answer })
+  }
 
   async function submit() {
     setPhase('saving')
     setProblem(null)
     try {
-      await write('/feedback/outcomes', 'POST', session, {
-        journey: checkin.journey,
-        session_id: checkin.session_id,
-        outcomes: checkin.items.map(i => ({
-          item_id: i.id, outcome: answers[i.id], note: notes[i.id]?.trim() || undefined,
-        })),
-      })
-      setPhase(catalog ? 'reflecting' : 'finished')
+      if (!outcomesSaved) {
+        await write('/feedback/outcomes', 'POST', session, {
+          journey: checkin.journey,
+          session_id: checkin.session_id,
+          outcomes: checkin.items.map(i => ({
+            item_id: i.id, outcome: outcomes[i.id], note: notes[i.id]?.trim() || undefined,
+          })),
+        })
+        setOutcomesSaved(true)
+      }
+      const collected = { ...results }
+      for (const item of checkin.items) {
+        if (collected[item.id] || !answers[item.id]) continue
+        collected[item.id] = await write<Reflection>('/feedback/reflect', 'POST', session, {
+          journey: checkin.journey, session_id: checkin.session_id, item_id: item.id,
+          barrier: missed(item.id) ? barriers[item.id] : 'done', answer: answers[item.id],
+        })
+        setResults({ ...collected })
+      }
+      setPhase(Object.keys(collected).length ? 'suggestions' : 'finished')
     } catch (error) {
       setProblem(problemText(error, 'Could not save your check-in.'))
       setPhase('answering')
     }
   }
 
-  function next(keptIt: boolean) {
-    if (keptIt) setKept(k => k + 1)
-    if (step + 1 < checkin.items.length) setStep(step + 1)
-    else setPhase('finished')
+  async function decide(result: Reflection, decision: Decision) {
+    setProblem(null)
+    try {
+      await write(`/feedback/suggestions/${result.reflection_id}/decision`, 'POST', session, { decision })
+      setDecisions(current => ({ ...current, [result.reflection_id]: decision }))
+    } catch (error) {
+      setProblem(problemText(error, 'Could not save that choice.'))
+    }
   }
 
   if (phase === 'finished') {
@@ -120,41 +172,69 @@ export function CheckInCard({ checkin, session, catalog }:
     </article>
   }
 
-  if (phase === 'reflecting' && catalog) {
-    const item = checkin.items[step]
-    const missed = checkin.items.some(i => answers[i.id] !== 'done')
+  if (phase === 'suggestions') {
+    const list = checkin.items.map(i => results[i.id]).filter(Boolean)
+    const allDecided = list.every(r => !r.suggestion || decisions[r.reflection_id])
     return <article className="panel rx-card rx-plan" aria-labelledby={`ci-${checkin.session_id}`}>
       <div className="section-heading">
-        <h2 id={`ci-${checkin.session_id}`}>Shaping your next plan</h2>
-        <p className="muted small">{step + 1} of {checkin.items.length}</p>
+        <h2 id={`ci-${checkin.session_id}`}>For your next plan</h2>
       </div>
-      {missed && step === 0 && <p className="fb-opening">{catalog.opening}</p>}
-      <ReflectItem key={item.id} item={item} outcome={answers[item.id]} catalog={catalog}
-        checkin={checkin} session={session} onNext={next} />
+      <ul className="rx-items">
+        {list.map(r => <li key={r.reflection_id}>
+          <SuggestionCard result={r} session={session} decision={decisions[r.reflection_id]}
+            onDecide={d => decide(r, d)} />
+        </li>)}
+      </ul>
+      {problem && <p className="warning small" role="alert">{problem}</p>}
+      <div className="rx-start">
+        <button type="button" className="rx-primary" disabled={!allDecided}
+          onClick={() => setPhase('finished')}>Finish check-in</button>
+        {!allDecided && <span className="muted small">Keep or skip each idea first.</span>}
+      </div>
     </article>
   }
 
+  const locked = phase === 'saving' || outcomesSaved
   return <article className="panel rx-card rx-plan" aria-labelledby={`ci-${checkin.session_id}`}>
     <div className="section-heading">
       <h2 id={`ci-${checkin.session_id}`}>How did your plan go?</h2>
       {!checkin.due && <p className="muted small">Demo: shown before the check-in time</p>}
     </div>
+    {anyMissed && catalog && <p className="fb-opening">{catalog.opening}</p>}
     <ul className="rx-items">
       {checkin.items.map(item => {
         const when = itemWhen(item, session.today, session.timezone)
+        const barrier = catalog?.barriers.find(b => b.id === barriers[item.id])
         return <li key={item.id} className="rx-item" aria-label={item.title}>
           <div className="rx-item-row">
             <div className="rx-when"><strong>{when.day}</strong><span>{when.time}</span></div>
             <div className="rx-what"><h3>{item.title}</h3></div>
           </div>
           <div className="rx-reasons" role="group" aria-label={`How ${item.title} went`}>
-            {OUTCOMES.map(o => <button key={o.id} type="button" aria-pressed={answers[item.id] === o.id}
-              className={`rx-chip rx-small${answers[item.id] === o.id ? ' rx-on' : ''}`}
-              disabled={phase === 'saving'}
-              onClick={() => setAnswers({ ...answers, [item.id]: o.id })}>{o.label}</button>)}
+            {OUTCOMES.map(o => <button key={o.id} type="button" aria-pressed={outcomes[item.id] === o.id}
+              className={`rx-chip rx-small${outcomes[item.id] === o.id ? ' rx-on' : ''}`}
+              disabled={locked} onClick={() => pickOutcome(item.id, o.id)}>{o.label}</button>)}
           </div>
-          {answers[item.id] && answers[item.id] !== 'done' && <label className="small">Anything else to note? (optional)
-            <input type="text" maxLength={280} value={notes[item.id] ?? ''} disabled={phase === 'saving'}
+
+          {missed(item.id) && catalog && <div className="fb-question">
+            <h4>What got in the way?</h4>
+            <div className="rx-chips" role="group" aria-label={`What got in the way of ${item.title}`}>
+              {catalog.barriers.map(b => <button key={b.id} type="button" aria-pressed={barriers[item.id] === b.id}
+                className={`rx-chip rx-small${barriers[item.id] === b.id ? ' rx-on' : ''}`}
+                disabled={locked} onClick={() => pickBarrier(item.id, b.id)}>{b.label}</button>)}
+            </div>
+          </div>}
+
+          {missed(item.id) && barrier && <FollowUp reflection={barrier.reflection} question={barrier.question}
+            options={barrier.options} selected={answers[item.id]} disabled={locked}
+            onPick={answer => toggleAnswer(item.id, answer)} />}
+
+          {outcomes[item.id] === 'done' && catalog && <FollowUp reflection={catalog.done.reflection}
+            question={`${catalog.done.question} (optional)`} options={catalog.done.options}
+            selected={answers[item.id]} disabled={locked} onPick={answer => toggleAnswer(item.id, answer)} />}
+
+          {missed(item.id) && <label className="small">Anything else to note? (optional)
+            <input type="text" maxLength={280} value={notes[item.id] ?? ''} disabled={locked}
               onChange={event => setNotes({ ...notes, [item.id]: event.target.value })} />
           </label>}
         </li>
@@ -163,106 +243,51 @@ export function CheckInCard({ checkin, session, catalog }:
     {problem && <p className="warning small" role="alert">{problem}</p>}
     <div className="rx-start">
       <button type="button" className="rx-primary" disabled={!ready || phase === 'saving'} onClick={submit}>
-        {phase === 'saving' ? 'Saving…' : 'Save check-in'}
+        {phase === 'saving' ? 'Saving…' : outcomesSaved ? 'Try again' : 'Save check-in'}
       </button>
       {!ready && <span className="muted small">Answer each item first.</span>}
     </div>
   </article>
 }
 
-/** One item: (barrier question →) reflection + follow-up question → tailored suggestion. */
-function ReflectItem({ item, outcome, catalog, checkin, session, onNext }: {
-  item: PlanItem; outcome: Outcome; catalog: Catalog; checkin: CheckIn; session: Session
-  onNext: (kept: boolean) => void
+function FollowUp({ reflection, question, options, selected, disabled, onPick }: {
+  reflection: string; question: string; options: Option[]; selected?: string; disabled: boolean
+  onPick: (answer: string) => void
 }) {
-  const isDone = outcome === 'done'
-  const [barrierId, setBarrierId] = useState<string | null>(isDone ? 'done' : null)
-  const [answer, setAnswer] = useState<string | null>(null)
-  const [result, setResult] = useState<Reflection | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<string | null>(null)
-  const barrier = catalog.barriers.find(b => b.id === barrierId)
-  const followUp = isDone ? catalog.done : barrier
+  return <div className="fb-question">
+    <p className="fb-reflection">{reflection}</p>
+    <h4>{question}</h4>
+    <div className="rx-chips" role="group" aria-label={question}>
+      {options.map(o => <button key={o.id} type="button" aria-pressed={selected === o.id}
+        className={`rx-chip rx-small${selected === o.id ? ' rx-on' : ''}`}
+        disabled={disabled} onClick={() => onPick(o.id)}>{o.label}</button>)}
+    </div>
+  </div>
+}
 
-  async function choose(optionId: string) {
-    setAnswer(optionId)
-    setBusy(true)
-    setProblem(null)
-    try {
-      setResult(await write<Reflection>('/feedback/reflect', 'POST', session, {
-        journey: checkin.journey, session_id: checkin.session_id, item_id: item.id,
-        barrier: barrierId, answer: optionId,
-      }))
-    } catch (error) {
-      setProblem(problemText(error, 'Could not save that answer.'))
-      setAnswer(null)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function decide(decision: 'kept' | 'dismissed') {
-    if (!result) return
-    setBusy(true)
-    try {
-      await write(`/feedback/suggestions/${result.reflection_id}/decision`, 'POST', session, { decision })
-      onNext(decision === 'kept')
-    } catch (error) {
-      setProblem(problemText(error, 'Could not save that choice.'))
-      setBusy(false)
-    }
-  }
-
-  const when = result?.suggestion?.start
-    ? itemWhen({ ...item, ...result.suggestion, repeat: 'once' } as PlanItem, session.today, session.timezone)
+function SuggestionCard({ result, session, decision, onDecide }: {
+  result: Reflection; session: Session; decision?: Decision; onDecide: (decision: Decision) => void
+}) {
+  const s = result.suggestion
+  if (!s) return <div className="fb-suggestion"><p>{result.message}</p></div>
+  const when = s.start
+    ? itemWhen({ id: result.item_id, ...s, repeat: 'once' } as unknown as PlanItem, session.today, session.timezone)
     : null
-
-  return <section className="fb-item" aria-label={`Reflect on ${item.title}`}>
-    <p className="fb-item-title"><strong>{item.title}</strong>
-      <span className="muted small"> · {OUTCOMES.find(o => o.id === outcome)?.label}</span></p>
-
-    {!isDone && <div className="fb-question">
-      <h3>What got in the way of “{item.title}”?</h3>
-      <div className="rx-chips" role="group" aria-label="What got in the way">
-        {catalog.barriers.map(b => <button key={b.id} type="button" aria-pressed={barrierId === b.id}
-          className={`rx-chip rx-small${barrierId === b.id ? ' rx-on' : ''}`}
-          disabled={busy || Boolean(result)}
-          onClick={() => { setBarrierId(b.id); setAnswer(null) }}>{b.label}</button>)}
-      </div>
-    </div>}
-
-    {followUp && <div className="fb-question">
-      <p className="fb-reflection">{isDone ? catalog.done.reflection : barrier?.reflection}</p>
-      <h3>{followUp.question}</h3>
-      <div className="rx-chips" role="group" aria-label={followUp.question}>
-        {followUp.options.map(o => <button key={o.id} type="button" aria-pressed={answer === o.id}
-          className={`rx-chip rx-small${answer === o.id ? ' rx-on' : ''}`}
-          disabled={busy || Boolean(result)} onClick={() => choose(o.id)}>{o.label}</button>)}
-      </div>
-    </div>}
-
-    {result && !result.suggestion && <div className="fb-suggestion">
-      <p>{result.message}</p>
-      <div className="rx-start"><button type="button" className="rx-primary" onClick={() => onNext(false)}>Next</button></div>
-    </div>}
-
-    {result?.suggestion && <div className="fb-suggestion" aria-label="Suggestion for your next plan">
-      <p className="muted small">For your next plan</p>
-      <h3>{result.suggestion.title}</h3>
-      {when && <p className="small">{when.day}, {when.time}</p>}
-      <p className="fb-if-then">{result.suggestion.if_then}</p>
-      {result.suggestion.backup && <p className="small">Backup plan: {result.suggestion.backup}</p>}
-      {FIT_NOTE[result.suggestion.fit] && <p className="muted small">{FIT_NOTE[result.suggestion.fit]}</p>}
-      {result.technique && <p className="fb-tag">
-        Based on: {result.technique.name} (BCT {result.technique.code})
-        {result.com_b && ` · Barrier type: ${COM_B[result.com_b] ?? result.com_b}`}
-      </p>}
-      <div className="rx-start">
-        <button type="button" className="rx-primary" disabled={busy} onClick={() => decide('kept')}>Keep for next plan</button>
-        <button type="button" className="rx-chip" disabled={busy} onClick={() => decide('dismissed')}>Not for me</button>
-      </div>
-    </div>}
-
-    {problem && <p className="warning small" role="alert">{problem}</p>}
-  </section>
+  return <div className="fb-suggestion" aria-label={`Suggestion: ${s.title}`}>
+    <h3>{s.title}</h3>
+    {when && <p className="small">{when.day}, {when.time}</p>}
+    <p className="fb-if-then">{s.if_then}</p>
+    {s.backup && <p className="small">Backup plan: {s.backup}</p>}
+    {FIT_NOTE[s.fit] && <p className="muted small">{FIT_NOTE[s.fit]}</p>}
+    {result.technique && <p className="fb-tag">
+      Based on: {result.technique.name} (BCT {result.technique.code})
+      {result.com_b && ` · Barrier type: ${result.com_b}`}
+    </p>}
+    {decision
+      ? <p className="small" role="status">{decision === 'kept' ? 'Kept for your next plan.' : 'Skipped.'}</p>
+      : <div className="rx-start">
+        <button type="button" className="rx-primary" onClick={() => onDecide('kept')}>Keep for next plan</button>
+        <button type="button" className="rx-chip" onClick={() => onDecide('dismissed')}>Not for me</button>
+      </div>}
+  </div>
 }

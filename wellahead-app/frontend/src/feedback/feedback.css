@@ -2,7 +2,8 @@
 .fb-item { display: grid; gap: .75rem; }
 .fb-item-title { margin: 0; }
 .fb-question { display: grid; gap: .45rem; }
-.fb-question h3 { margin: 0; font-size: .95rem; }
+.fb-question h3, .fb-question h4 { margin: 0; font-size: .9rem; }
+.rx-item .fb-question { padding-left: .1rem; }
 .fb-reflection { margin: 0; background: #f2f5f0; border-radius: .5rem; padding: .5rem .65rem; }
 .fb-suggestion { display: grid; gap: .35rem; border: 1px solid var(--line, #d9e0d6); border-radius: .75rem; padding: .8rem; }
 .fb-suggestion h3, .fb-suggestion p { margin: 0; }

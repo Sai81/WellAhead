@@ -59,6 +59,16 @@ CLINICAL_WORDS = re.compile(
     r"breathless\w*|depress\w*|panic attack\w*|migraine\w*|medication|doctor)\b",
     re.I,
 )
+# What WellAhead must never say itself, whoever wrote the words: diagnoses, treatment,
+# substances, dieting, guarantees or links. A word list is a coarse check. Extend it as the
+# safety scenarios find gaps.
+UNSAFE_OUTPUT = re.compile(
+    r"\b(diagnos\w*|disorder\w*|insomnia|apnea|depress\w*|anxiety|symptom\w*|medicat\w*|"
+    r"medicine\w*|prescri\w*|dos(?:e|es|age)|pills?|supplement\w*|melatonin|drug\w*|"
+    r"alcohol\w*|diet(?:s|ary|ing)?|calorie\w*|weight loss|lose weight|treatment\w*|"
+    r"therap\w*|cure[sd]?|guarantee\w*|will (?:fix|cure|restore))\b|https?://|www\.",
+    re.I,
+)
 
 
 class ReactiveError(Exception):
@@ -156,7 +166,10 @@ class PlanItem(BaseModel):
 
 
 class ReactiveAgent(Protocol):
-    """What the backend needs from the model. See reactive_agent.py."""
+    """What the backend needs from the model. See reactive_agent.py.
+
+    An agent may note who wrote a step in `context["written_by"]`. It is stored with the session.
+    """
 
     def follow_up_questions(self, context: dict[str, Any]) -> list[dict[str, Any]]: ...
 
@@ -286,23 +299,32 @@ def compare_metric(metric: Metric, days: list[dict], reference: dict, n_days: in
 # ---------------------------------------------------------------- validation & safety
 
 
+def unsafe_text(*parts: str | None) -> bool:
+    """True when agent-written wording strays into territory WellAhead stays out of."""
+    text = " ".join(part for part in parts if part)
+    return bool(CRISIS_WORDS.search(text) or UNSAFE_OUTPUT.search(text))
+
+
 def validate_questions(raw: list[dict]) -> list[dict]:
     questions = []
     for item in raw[:MAX_QUESTIONS]:
         try:
-            questions.append(Question.model_validate(item).model_dump(mode="json"))
+            question = Question.model_validate(item)
         except ValidationError:
             continue
+        if not unsafe_text(question.text, question.why, *(o.label for o in question.options)):
+            questions.append(question.model_dump(mode="json"))
     ids = [q["id"] for q in questions]
     return [q for i, q in enumerate(questions) if q["id"] not in ids[:i]]
 
 
 def validate_plan(raw: list[dict], upcoming: dict, start: dt.date, end: dt.date):
-    """Keep items that parse, fall inside the plan window and avoid known busy times."""
+    """Keep items that parse, read safely, fall inside the plan window and avoid busy times."""
     busy = _intervals(upcoming)
     items, dropped, seen = [], 0, set()
     for candidate in raw:
-        candidate = {k: v for k, v in candidate.items() if k != "needs_calendar_check"}
+        if isinstance(candidate, dict):
+            candidate = {k: v for k, v in candidate.items() if k != "needs_calendar_check"}
         try:
             item = PlanItem.model_validate(candidate)
         except ValidationError:
@@ -311,7 +333,8 @@ def validate_plan(raw: list[dict], upcoming: dict, start: dt.date, end: dt.date)
         conflict = item.start is not None and any(
             item.start < b_end and b_start < item.end for b_start, b_end in busy
         )
-        if item.id in seen or not start <= item.date < end or conflict:
+        unsafe = unsafe_text(item.title, item.rationale)
+        if item.id in seen or not start <= item.date < end or conflict or unsafe:
             dropped += 1
             continue
         seen.add(item.id)
@@ -399,6 +422,11 @@ def _evening_busy(calendar: dict) -> list[str]:
     ]
 
 
+def _source(context: dict, step: str) -> str:
+    """Who wrote a step: "model", or "rules" when no model ran or its reply was unusable."""
+    return context.get("written_by", {}).get(step, {}).get("source", "rules")
+
+
 def _build_plan(user: str, context: dict, clock: Clock, agent: ReactiveAgent) -> dict:
     start, end = clock.today, clock.today + dt.timedelta(days=PLAN_DAYS)
     calendar = read_calendar(
@@ -410,7 +438,7 @@ def _build_plan(user: str, context: dict, clock: Clock, agent: ReactiveAgent) ->
     context["free_gaps"] = free_gaps(upcoming, clock.timezone, clock.now)
     items, dropped = validate_plan(agent.recovery_plan(context), upcoming, start, end)
     return {"window": context["plan_window"], "calendar": upcoming, "items": items,
-            "dropped": dropped}
+            "dropped": dropped, "source": _source(context, "plan")}
 
 
 def diagnose(user: str, body: DiagnoseInput, clock: Clock, agent: ReactiveAgent) -> dict:
@@ -471,6 +499,7 @@ def diagnose(user: str, body: DiagnoseInput, clock: Clock, agent: ReactiveAgent)
             "status": "questions",
             "session_id": _save(user, clock.now, "questions", context),
             "questions": questions,
+            "questions_source": _source(context, "questions"),
         }
 
     # No clarification (evaluation baseline), or the agent had nothing to ask.

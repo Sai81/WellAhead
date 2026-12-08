@@ -28,6 +28,8 @@ export type Session = {
   google_configured: boolean
   can_refresh: boolean
   capabilities: Record<Metric | 'calendar', boolean>
+  // 'model' means check-ins send data to the named language model; 'rules' means nothing leaves the app.
+  assistant: { mode: 'model' | 'rules'; provider: string | null; model: string | null }
 }
 
 export type HealthDays = {

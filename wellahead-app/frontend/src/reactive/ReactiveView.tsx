@@ -36,6 +36,11 @@ export function ReactiveView({ session }: { session: Session }) {
       <section className="panel rx-settings" aria-labelledby="rx-checkin">
         <h2 id="rx-checkin">Routine check-in</h2>
         <p className="muted small">Compares your recent steps and sleep with Your usual, then asks what changed before suggesting anything.</p>
+        {session.assistant.mode === 'model' && <p className="rx-model-note small" role="note">
+          Questions and suggestions are written with an AI model ({session.assistant.model} by {session.assistant.provider}).
+          Running a check-in sends it your daily step and sleep totals, Your usual and goals, the times your calendar shows you as busy, and your answers.
+          Your name, email and calendar event details are not included. If the model is unavailable, WellAhead uses its built-in rules instead.
+        </p>}
         <label>Look back over
           <span className="rx-days">
             <input type="number" min={N_MIN} max={N_MAX} value={state.settings.n_days} disabled={busy}

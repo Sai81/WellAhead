@@ -35,6 +35,9 @@ export type Question = {
   why: string | null
 }
 
+// Who wrote a step: the language model, or the built-in rules (also used when the model fails).
+export type Source = 'model' | 'rules'
+
 export type Answer = { question_id: string; option_id: string; free_text?: string }
 
 export type PlanItem = {
@@ -55,13 +58,14 @@ export type Plan = {
   calendar: GroupedCalendar
   items: PlanItem[]
   dropped: number
+  source: Source
 }
 
 type DateWindow = { start_date: string; end_date: string }
 type Evidence = { window: DateWindow; reference: DateWindow; comparisons: Comparison[] }
 
 export type DiagnoseResponse = Evidence & (
-  | { status: 'questions'; session_id: string; past_calendar: GroupedCalendar; questions: Question[] }
+  | { status: 'questions'; session_id: string; past_calendar: GroupedCalendar; questions: Question[]; questions_source: Source }
   | { status: 'plan'; session_id: string; past_calendar: GroupedCalendar; plan: Plan }
   | { status: 'no_change'; message: string }
   | { status: 'insufficient_data'; message: string }

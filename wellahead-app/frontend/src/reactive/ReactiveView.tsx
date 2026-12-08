@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { Session } from '../api'
+import { CheckIns } from '../feedback/CheckInCard'
 import { CalendarStrip } from './CalendarStrip'
 import { ComparisonCard } from './ComparisonCard'
 import { PlanCard } from './PlanCard'
@@ -75,6 +76,7 @@ export function ReactiveView({ session }: { session: Session }) {
     </aside>
 
     <section className="rx-timeline" aria-label="Check-in steps">
+      <CheckIns session={session} refreshKey={state.phase} />
       {state.phase === 'idle' && <p className="empty">Choose how many days to look back over, then select Run check-in.</p>}
 
       {state.timeline.map(step => {

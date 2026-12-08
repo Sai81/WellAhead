@@ -61,3 +61,18 @@ The **Back on track** view (`frontend/src/reactive/`, open with `#back-on-track`
 - **Safety.** An `unwell` answer, or free text that mentions illness or self-harm, returns `status: "safety"` with a fixed, reviewed message and no plan.
 - **Storage.** Sessions are stored in `reactive_sessions` (migration 005) and scoped to the user. Each one records the context sent to the agent, the answers, the plan, and when it started, for the evaluation and for later follow-up.
 - **Evaluation.** In demo mode, **Testing options** on the page switches off clarification (`clarify: false` goes straight to a plan) and selects the synthetic scenarios.
+
+## Plan feedback
+
+The last stage of both journeys. Routes live under `/api/v1/feedback` (`backend/app/feedback.py`, `feedback_routes.py`). Writes need the session cookie and `X-CSRF-Token`. Feedback is stored in `plan_feedback` (migration 006). Rows are append-only, and the newest row per item is the current answer.
+
+| Route | Body | Returns |
+|---|---|---|
+| `POST check` | `{"items": [{"id", "start", "end"}]}`, plus `calendar_scenario` in demo mode | `calendar_status` and one result per item: `fits`, `conflict` (with the overlapping busy periods), `unknown` (calendar unavailable, so ask the student to check) or `flexible` (no fixed time) |
+| `POST decision` | `{"journey", "session_id", "item_id", "decision": "accepted" \| "rejected", "reason_id"?, "note"?}` | The saved decision. Reasons are `commute`, `too_tired`, `other_plans` or `other` (needs a note). Proactive plans have no session store yet, so they also send `item` in the plan item shape. |
+| `GET checkins` | | Started reactive plans with no outcomes yet, with `follow_up_at` and `due` (7pm on the plan's last day). Demo mode shows them early. |
+| `POST outcomes` | `{"journey", "session_id", "outcomes": [{"item_id", "outcome": "done" \| "skipped" \| "did_not_fit", "note"?}]}` | `{"status": "saved", "done", "total"}`. One check-in per plan (409 `already_checked_in`). Proactive check-ins cover the items accepted for that session. |
+| `GET summary` | | Counts of decisions, rejection reasons and outcomes, and `completion_rate`. A journey can pass this to its agent so later plans avoid times that keep being rejected. |
+
+- **Fits is not free.** `fits` means no known busy period overlaps the time. The student still confirms the time.
+- **Reactive wiring.** "Looks good" saves `accepted`. A "Doesn’t fit" reason saves `rejected` with that reason before the item is revised. The "How did your plan go?" card appears on the Back on track page once a plan is due for a check-in.

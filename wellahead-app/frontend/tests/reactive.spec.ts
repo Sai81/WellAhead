@@ -63,3 +63,28 @@ test('testing options cover sparse data and the no-clarification baseline', asyn
   await expect(page.getByText('quick question')).toHaveCount(0)
   await expect(page.getByText('Your 3-day plan')).toBeVisible()
 })
+
+test('after starting a plan the student can check in on how it went', async ({ page }) => {
+  await openCheckIn(page)
+  await page.getByText('Testing options').click()
+  await page.getByLabel('Ask clarifying questions').uncheck()
+  await page.getByRole('button', { name: 'Run check-in' }).click()
+
+  const plan = page.getByRole('article').filter({ hasText: 'Your 3-day plan' })
+  const items = plan.getByRole('listitem')
+  await expect(items).toHaveCount(2)
+  await items.nth(0).getByRole('button', { name: 'Looks good' }).click()
+  await items.nth(1).getByRole('button', { name: 'Looks good' }).click()
+  await plan.getByRole('button', { name: 'Start 3-day plan' }).click()
+  await expect(plan.getByRole('status')).toContainText('Plan started')
+
+  const checkIn = page.getByRole('article').filter({ hasText: 'How did your plan go?' })
+  const save = checkIn.getByRole('button', { name: 'Save check-in' })
+  await expect(save).toBeDisabled()
+  const rows = checkIn.getByRole('listitem')
+  await rows.nth(0).getByRole('button', { name: 'Did it' }).click()
+  await rows.nth(1).getByRole('button', { name: 'Didn’t fit after all' }).click()
+  await rows.nth(1).getByLabel('What got in the way? (optional)').fill('Lab ran late')
+  await save.click()
+  await expect(page.getByRole('status').filter({ hasText: 'Thanks — saved' })).toContainText('You did 1 of 2')
+})

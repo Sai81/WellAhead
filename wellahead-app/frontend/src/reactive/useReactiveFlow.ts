@@ -44,9 +44,18 @@ export function useReactiveFlow(session: Session) {
     if (res) dispatch({ type: 'answer_done', res })
   }
 
+  /** Save the decision for plan feedback. A failed save never blocks the plan review. */
+  function saveDecision(itemId: string, decision: 'accepted' | 'rejected', reasonId?: string) {
+    if (!state.sessionId) return Promise.resolve()
+    return write('/feedback/decision', 'POST', session, {
+      journey: 'reactive', session_id: state.sessionId, item_id: itemId, decision, reason_id: reasonId,
+    }).catch(() => undefined)
+  }
+
   async function revise(itemId: string, reasonId: string) {
     if (!state.sessionId) return
     dispatch({ type: 'item', itemId, status: 'revising' })
+    await saveDecision(itemId, 'rejected', reasonId) // save against the original item before it changes
     try {
       const { item } = await write<{ item: PlanItem }>('/reactive/revise', 'POST', session,
         { session_id: state.sessionId, item_id: itemId, reason_id: reasonId })
@@ -70,7 +79,10 @@ export function useReactiveFlow(session: Session) {
     setSettings: (settings: Partial<DiagnoseRequest>) => dispatch({ type: 'settings', settings }),
     pick: (questionId: string, optionId: string) => dispatch({ type: 'pick', questionId, optionId }),
     setFreeText: (questionId: string, text: string) => dispatch({ type: 'free_text', questionId, text }),
-    accept: (itemId: string) => dispatch({ type: 'item', itemId, status: 'accepted' }),
+    accept: (itemId: string) => {
+      void saveDecision(itemId, 'accepted')
+      dispatch({ type: 'item', itemId, status: 'accepted' })
+    },
     reject: (itemId: string) => dispatch({ type: 'item', itemId, status: 'asking' }),
     run,
     submitAnswers,

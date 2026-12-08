@@ -150,3 +150,115 @@ def test_proactive_items_use_the_same_feedback_flow(browser):
         "outcomes": [{"item_id": "stretch", "outcome": "done"}],
     })
     assert saved.json["done"] == 1
+
+
+def checked_in(client, headers):
+    """A started plan with walk_1 skipped and walk_2 done."""
+    session_id, items = planned(client, headers)
+    client.post(f"{REACTIVE}/start", headers=headers, json={"session_id": session_id})
+    client.post(f"{ROUTE}/outcomes", headers=headers, json={"session_id": session_id, "outcomes": [
+        {"item_id": items[0]["id"], "outcome": "skipped"},
+        {"item_id": items[1]["id"], "outcome": "done"},
+    ]})
+    return session_id, items
+
+
+def reflect(client, headers, session_id, item_id, barrier, answer, **extra):
+    return client.post(f"{ROUTE}/reflect", headers=headers, json={
+        "session_id": session_id, "item_id": item_id, "barrier": barrier, "answer": answer, **extra,
+    })
+
+
+def test_question_catalog_maps_every_barrier_to_com_b(browser):
+    client, _ = browser
+    catalog = client.get(f"{ROUTE}/questions").json
+    assert catalog["opening"].startswith("Plans that meet a real week")
+    assert {b["com_b"] for b in catalog["barriers"]} == {"capability", "opportunity", "motivation"}
+    assert all(b["question"] and len(b["options"]) >= 2 for b in catalog["barriers"])
+    assert [o["id"] for o in catalog["done"]["options"]] == ["keep", "longer", "easier"]
+
+
+@pytest.mark.parametrize("barrier, answer, technique, expected", [
+    ("schedule_clash", "usually", "1.2", "If it's Tuesday at 4:00 PM, then I'll start my 15-minute walk."),
+    ("forgot", "finish_lunch", "7.1", "When I finish lunch, I'll start my 15-minute walk."),
+    ("low_energy", "morning", "8.7", "If it's Tuesday at 8:00 AM, then I'll start my 10-minute walk."),
+    ("place", "indoors", "12.1", "then I'll start my indoor 15-minute walk."),
+    ("low_motivation", "with_someone", "3.1", "15-minute walk with a friend."),
+])
+def test_each_barrier_gets_a_tailored_if_then_plan(browser, barrier, answer, technique, expected):
+    client, headers = browser
+    session_id, items = checked_in(client, headers)
+    reply = reflect(client, headers, session_id, items[0]["id"], barrier, answer).json
+    assert reply["technique"]["code"] == technique
+    assert reply["com_b"] in {"capability", "opportunity", "motivation"}
+    assert reply["message"]  # a non-judgemental reflection
+    suggestion = reply["suggestion"]
+    assert expected in suggestion["if_then"]
+    assert suggestion["backup"]  # a coping plan for the same barrier
+    if suggestion["start"]:
+        assert suggestion["fit"] == "fits"
+        checked = client.post(f"{ROUTE}/check", headers=headers, json={"items": [
+            {"id": "next", "start": suggestion["start"], "end": suggestion["end"]}]}).json
+        assert checked["results"][0]["status"] == "fits"
+
+
+def test_usually_busy_moves_to_another_part_of_the_day(browser):
+    client, headers = browser
+    session_id, items = checked_in(client, headers)
+    suggestion = reflect(client, headers, session_id, items[0]["id"], "schedule_clash",
+                         "usually").json["suggestion"]
+    assert not 11 <= int(suggestion["start"][11:13]) < 14  # the original 1pm walk was midday
+
+
+def test_not_a_priority_is_respected(browser):
+    client, headers = browser
+    session_id, items = checked_in(client, headers)
+    reply = reflect(client, headers, session_id, items[0]["id"], "low_motivation",
+                    "not_priority").json
+    assert reply["suggestion"] is None and reply["technique"] is None
+    assert "priorities" in reply["message"]
+
+
+def test_done_items_can_grow_and_unknown_calendar_is_flagged(browser):
+    client, headers = browser
+    session_id, items = checked_in(client, headers)
+    reply = reflect(client, headers, session_id, items[1]["id"], "done", "longer",
+                    calendar_scenario="denied").json
+    assert reply["suggestion"]["title"] == "20-minute walk"
+    assert reply["suggestion"]["fit"] == "unknown"  # never claim it fits an unread calendar
+
+
+def test_reflect_input_is_checked(browser):
+    client, headers = browser
+    session_id, items = planned(client, headers)
+    skipped, done = items[0]["id"], items[1]["id"]
+    assert reflect(client, headers, session_id, skipped, "forgot", "get_home").status_code == 409
+    session_id, items = checked_in(client, headers)
+    assert reflect(client, headers, session_id, skipped, "forgot", "made_up").status_code == 400
+    assert reflect(client, headers, session_id, skipped, "done", "keep").status_code == 400
+    assert reflect(client, headers, session_id, done, "forgot", "get_home").status_code == 400
+    assert reflect(client, headers, session_id, skipped, "forgot", "get_home").status_code == 200
+    assert reflect(client, headers, session_id, skipped, "place", "closer").status_code == 409
+
+
+def test_kept_suggestions_and_barrier_summary(browser):
+    client, headers = browser
+    session_id, items = checked_in(client, headers)
+    first = reflect(client, headers, session_id, items[0]["id"], "forgot", "get_home").json
+    second = reflect(client, headers, session_id, items[1]["id"], "done", "keep").json
+    decide_url = f"{ROUTE}/suggestions/{{}}/decision"
+    assert client.post(decide_url.format(first["reflection_id"]), headers=headers,
+                       json={"decision": "kept"}).status_code == 200
+    client.post(decide_url.format(second["reflection_id"]), headers=headers,
+                json={"decision": "dismissed"})
+    assert client.post(decide_url.format("nope"), headers=headers,
+                       json={"decision": "kept"}).status_code == 404
+
+    kept = client.get(f"{ROUTE}/kept").json["kept"]
+    assert [k["item_id"] for k in kept] == [items[0]["id"]]
+    assert kept[0]["suggestion"]["if_then"].startswith("When I get home")
+
+    summary = client.get(f"{ROUTE}/summary").json
+    assert summary["barriers"] == {"forgot": 1}
+    assert summary["com_b"] == {"capability": 1}
+    assert (summary["suggestions_kept"], summary["suggestions_dismissed"]) == (1, 1)

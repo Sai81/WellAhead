@@ -84,7 +84,25 @@ test('after starting a plan the student can check in on how it went', async ({ p
   const rows = checkIn.getByRole('listitem')
   await rows.nth(0).getByRole('button', { name: 'Did it' }).click()
   await rows.nth(1).getByRole('button', { name: 'Didn’t fit after all' }).click()
-  await rows.nth(1).getByLabel('What got in the way? (optional)').fill('Lab ran late')
+  await rows.nth(1).getByLabel('Anything else to note? (optional)').fill('Lab ran late')
   await save.click()
-  await expect(page.getByRole('status').filter({ hasText: 'Thanks — saved' })).toContainText('You did 1 of 2')
+
+  // Follow-up: one item at a time, then a tailored suggestion the student keeps or dismisses.
+  const shaping = page.getByRole('article').filter({ hasText: 'Shaping your next plan' })
+  await expect(shaping).toContainText('Plans that meet a real week')
+  await shaping.getByRole('button', { name: 'Keep it the same' }).click()
+  await expect(shaping.getByLabel('Suggestion for your next plan')).toContainText("If it's")
+  await shaping.getByRole('button', { name: 'Keep for next plan' }).click()
+
+  await expect(shaping).toContainText('2 of 2')
+  await shaping.getByRole('button', { name: 'It slipped my mind' }).click()
+  await expect(shaping).toContainText("It just doesn't have a trigger yet")
+  await shaping.getByRole('button', { name: 'Finish lunch' }).click()
+  const suggestion = shaping.getByLabel('Suggestion for your next plan')
+  await expect(suggestion).toContainText("When I finish lunch, I'll start my 15-minute walk.")
+  await expect(suggestion).toContainText('Prompts/cues (BCT 7.1)')
+  await suggestion.getByRole('button', { name: 'Not for me' }).click()
+
+  await expect(page.getByRole('status').filter({ hasText: 'Thanks — saved' }))
+    .toContainText('You did 1 of 2. 1 idea kept for your next plan.')
 })

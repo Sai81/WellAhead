@@ -76,3 +76,26 @@ The last stage of both journeys. Routes live under `/api/v1/feedback` (`backend/
 
 - **Fits is not free.** `fits` means no known busy period overlaps the time. The student still confirms the time.
 - **Reactive wiring.** "Looks good" saves `accepted`. A "Doesn’t fit" reason saves `rejected` with that reason before the item is revised. The "How did your plan go?" card appears on the Back on track page once a plan is due for a check-in.
+
+### Follow-up questions after a check-in
+
+After the outcomes are saved, the check-in asks about each item one at a time (`backend/app/feedback_coach.py`, migration 007). The wording and the rules come from named psychology. See the team's literature survey for the sources.
+
+1. **Opening line, if anything was missed:** a self-compassion framing. A missed item is information, not failure.
+2. **Barrier question, for missed items:** "What got in the way of …?" Each option maps to a COM-B component:
+   - *Something else took that time*: opportunity
+   - *It slipped my mind*: capability
+   - *I was too tired*: capability
+   - *I wasn't feeling it*: motivation
+   - *The place or weather didn't work*: opportunity
+3. **Reflection and follow-up question:** one non-judgemental line, then one question tied to a BCT Taxonomy v1 technique. Done items get "How should it go next time?" (keep, longer or easier).
+4. **Suggestion:** the next version of the item. It has an if-then plan, a backup plan for the same barrier, and a time from calendar free gaps. `fit` is `fits`, `unknown` (calendar unread), `no_slot` or `flexible`. *It's not a priority right now* drops the item.
+
+| Route | Body | Returns |
+|---|---|---|
+| `GET questions` | | The question catalog: opening line, barriers (label, COM-B, reflection, follow-up question and options) and the done-item question |
+| `POST reflect` | `{"journey", "session_id", "item_id", "barrier", "answer"}`. `barrier` is `"done"` for a done item. | `reflection_id`, `com_b`, `technique` (`code` and `name`), `message` and `suggestion` (or `null`). One per item (409 `already_reflected`). The item must have an outcome first (409 `wrong_step`). |
+| `POST suggestions/<reflection_id>/decision` | `{"decision": "kept" \| "dismissed"}` | The saved decision |
+| `GET kept` | | Kept suggestions, newest first, so the next reactive or proactive plan can start from them |
+
+`GET summary` also returns `barriers`, `com_b`, `suggestions_kept` and `suggestions_dismissed`.

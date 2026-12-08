@@ -221,15 +221,19 @@ class RuleBasedAgent:
         items: list[dict[str, Any]] = []
 
         steps = by_metric.get("steps")
-        if steps and steps["direction"] == "lower":
+        steps_lower = bool(steps) and steps["direction"] == "lower"
+        if steps_lower and answers.get("q_steps") == "watch_off":
+            # The drop may be missing data, so defer activity suggestions until records are fuller.
+            items.append({
+                "id": "watch", "date": first_day, "repeat": "daily",
+                "title": "Keep your watch on from morning to evening",
+                "rationale": "Your watch was off for part of this period, so the drop may be "
+                             "missing data rather than less movement. Check again after a few "
+                             "full days.",
+                "evidence_refs": ["cmp_steps", "ans_q_steps"],
+            })
+        elif steps_lower:
             goal = f" Your goal is {steps['goal']:,} steps." if steps["goal"] else ""
-            if answers.get("q_steps") == "watch_off":
-                items.append({
-                    "id": "watch", "date": first_day, "repeat": "daily",
-                    "title": "Keep your watch on from morning to evening",
-                    "rationale": "Some days had no record, so part of the drop may be missing data.",
-                    "evidence_refs": ["cmp_steps", "ans_q_steps"],
-                })
             title = ("15-minute walk between study blocks"
                      if answers.get("q_steps") == "desk" else "15-minute walk")
             # One walk per day, in the slot closest to midday.

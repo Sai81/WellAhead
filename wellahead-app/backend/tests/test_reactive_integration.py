@@ -119,6 +119,20 @@ def test_unknown_calendar_still_plans_without_fixed_times(browser):
     assert result["plan"]["items"] and all(i["start"] is None for i in result["plan"]["items"])
 
 
+def test_watch_off_defers_activity_suggestions(browser):
+    client, headers = browser
+    session_id = diagnose(client, headers).json["session_id"]
+    plan = client.post(
+        f"{ROUTE}/answer",
+        headers=headers,
+        json={"session_id": session_id,
+              "answers": [{"question_id": "q_steps", "option_id": "watch_off"}]},
+    ).json["plan"]
+    # Incomplete records can't support an activity plan, so only the wear reminder is offered.
+    assert [item["id"] for item in plan["items"]] == ["watch"]
+    assert plan["dropped"] == 0
+
+
 def test_revising_moves_a_walk_off_the_rejected_time_and_other_items(browser):
     client, headers = browser
     result = diagnose(client, headers, clarify=False).json

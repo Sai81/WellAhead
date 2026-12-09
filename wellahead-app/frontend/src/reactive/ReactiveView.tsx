@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react'
 import type { Session } from '../api'
 import { CheckIns } from '../feedback/CheckInCard'
 import { TimingPreferences } from '../feedback/preferences'
-import { ScheduleRoundCard } from '../feedback/ScheduleRoundCard'
 import { CalendarStrip } from './CalendarStrip'
 import { ComparisonCard } from './ComparisonCard'
 import { PlanCard } from './PlanCard'
@@ -21,8 +20,6 @@ const NOTICE_TITLES: Record<NoticeKind, string> = {
 const LOADING = {
   diagnosing: 'Comparing your recent days with Your usual…',
   planning: 'Checking your calendar for the next 3 days…',
-  round_asking: 'Looking at what’s around those times…',
-  round_working: 'Finding times that work around what you said…',
 }
 
 export function ReactiveView({ session }: { session: Session }) {
@@ -104,16 +101,11 @@ export function ReactiveView({ session }: { session: Session }) {
           case 'plan':
             return state.plan && <PlanCard key={step.id} items={state.plan.items} status={state.plan.status}
               phase={state.phase} undecided={flow.undecided} infeasible={flow.infeasible}
-              followUpAt={state.followUpAt} today={session.today} timezone={session.timezone}
-              onAccept={flow.accept} onReject={flow.reject} onContinue={flow.continueReview} />
-          case 'schedule_round': {
-            const latest = [...state.timeline].reverse().find(s => s.kind === 'schedule_round')
-            const current = latest?.id === step.id && !step.result
-            return <ScheduleRoundCard key={step.id} round={step.round} questions={step.questions} source={step.source}
-              result={step.result} answers={current ? state.scheduleAnswers : {}} session={session}
-              editable={current && state.phase === 'round_answering'} canSend={flow.canSendSchedule}
-              onPick={flow.pickSchedule} onFreeText={flow.setScheduleText} onSend={flow.sendScheduleAnswers} />
-          }
+              followUpAt={state.followUpAt} session={session} round={state.round} answers={state.scheduleAnswers}
+              canSend={flow.canSendSchedule} roundsDone={state.roundsDone} preferences={state.preferences}
+              onAccept={flow.accept} onReject={flow.reject} onContinue={flow.continueReview}
+              onPick={flow.pickSchedule} onFreeText={flow.setScheduleText} onSend={flow.sendScheduleAnswers}
+              onPreferencesDone={flow.clearPreferences} />
           case 'notice':
             return <article key={step.id} className={`panel rx-notice rx-${step.notice}`}
               role={step.notice === 'error' ? 'alert' : undefined}>

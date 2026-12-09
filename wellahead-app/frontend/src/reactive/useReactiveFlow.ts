@@ -72,15 +72,15 @@ export function useReactiveFlow(session: Session) {
   }
 
   async function sendScheduleAnswers() {
-    const step = [...state.timeline].reverse().find(s => s.kind === 'schedule_round')
-    if (step?.kind !== 'schedule_round' || !canSendSchedule(state)) return
-    const answers = step.questions.map(q => {
+    const round = state.round
+    if (!round || !canSendSchedule(state)) return
+    const answers = round.questions.map(q => {
       const answer = state.scheduleAnswers[q.id]
       return { ...answer, free_text: answer.free_text?.trim() || undefined }
     })
     dispatch({ type: 'round_working' })
     try {
-      const res = await write<ScheduleAlternativesResponse>(`/feedback/schedule/${step.roundId}/alternatives`, 'POST', session, { answers })
+      const res = await write<ScheduleAlternativesResponse>(`/feedback/schedule/${round.id}/alternatives`, 'POST', session, { answers })
       dispatch({ type: 'round_done', res })
     } catch (problem) {
       dispatch({ type: 'failed', message: message(problem, 'Couldn’t find new times.'), backTo: 'round_answering' })
@@ -107,6 +107,7 @@ export function useReactiveFlow(session: Session) {
     },
     reject: (itemId: string) => dispatch({ type: 'item', itemId, status: 'infeasible' }),
     pickSchedule: (questionId: string, optionId: string) => dispatch({ type: 'schedule_pick', questionId, optionId }),
+    clearPreferences: () => dispatch({ type: 'clear_preferences' }),
     setScheduleText: (questionId: string, text: string) => dispatch({ type: 'schedule_free_text', questionId, text }),
     canSendSchedule: canSendSchedule(state),
     infeasible: infeasible(state).length,

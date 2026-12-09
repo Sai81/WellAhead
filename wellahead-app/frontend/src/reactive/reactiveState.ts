@@ -24,8 +24,7 @@ export type Step =
   | { kind: 'user_answer'; id: string; text: string }
   | { kind: 'plan'; id: string }
   | { kind: 'notice'; id: string; notice: NoticeKind; message: string }
-  | { kind: 'schedule_round'; id: string; roundId: string; round: number; questions: ScheduleQuestion[]; source: Source
-      result?: { updated: number; source: Source; preferences: DetectedPreference[] } }
+
 
 // pending -> accepted ("Looks good") or infeasible ("Doesn't fit"). Alternatives start pending again.
 export type ItemStatus = 'pending' | 'accepted' | 'infeasible' | 'asking' | 'revising' | 'revised'
@@ -37,6 +36,10 @@ export type ReactiveState = {
   timeline: Step[]
   answers: Record<string, Answer>
   scheduleAnswers: Record<string, Answer>
+  // The open round of the schedule feedback loop: questions shown inside the plan card.
+  round: { id: string; number: number; questions: ScheduleQuestion[]; source: Source } | null
+  roundsDone: number
+  preferences: DetectedPreference[]
   plan: { items: PlanItem[]; status: Record<string, ItemStatus>; problems: Record<string, string>; dropped: number } | null
   followUpAt: string | null
 }
@@ -51,6 +54,9 @@ export const initialState: ReactiveState = {
   timeline: [],
   answers: {},
   scheduleAnswers: {},
+  round: null,
+  roundsDone: 0,
+  preferences: [],
   plan: null,
   followUpAt: null,
 }
@@ -71,6 +77,7 @@ export type Action =
   | { type: 'schedule_pick'; questionId: string; optionId: string }
   | { type: 'schedule_free_text'; questionId: string; text: string }
   | { type: 'round_working' }
+  | { type: 'clear_preferences' }
   | { type: 'round_done'; res: ScheduleAlternativesResponse }
   | { type: 'start' }
   | { type: 'started'; followUpAt: string }
@@ -175,11 +182,11 @@ export function reducer(state: ReactiveState, action: Action): ReactiveState {
         ...state,
         phase: 'round_answering',
         scheduleAnswers: {},
-        timeline: [...state.timeline, { kind: 'schedule_round', id: uid('round'), roundId: action.roundId,
-          round: action.round, questions: action.questions, source: action.source }],
+        preferences: [],
+        round: { id: action.roundId, number: action.round, questions: action.questions, source: action.source },
       }
     case 'round_limit':
-      return { ...replaceItems(state, action.items, 'accepted'), phase: 'reviewing' }
+      return { ...replaceItems(state, action.items, 'accepted'), phase: 'reviewing', round: null }
     case 'schedule_pick':
       if (state.phase !== 'round_answering') return state
       return { ...state, scheduleAnswers: { ...state.scheduleAnswers,
@@ -191,18 +198,19 @@ export function reducer(state: ReactiveState, action: Action): ReactiveState {
     }
     case 'round_working':
       return { ...state, phase: 'round_working' }
+    case 'clear_preferences':
+      return { ...state, preferences: [] }
     case 'round_done': {
       if (action.res.status === 'safety') {
-        return { ...state, phase: 'ended', timeline: [...state.timeline, notice('safety', action.res.message)] }
+        return { ...state, phase: 'ended', round: null, timeline: [...state.timeline, notice('safety', action.res.message)] }
       }
       const res = action.res
-      const next = replaceItems(state, res.alternatives, 'pending')
       return {
-        ...next,
+        ...replaceItems(state, res.alternatives, 'pending'),
         phase: 'reviewing',
-        timeline: next.timeline.map(step => step.kind === 'schedule_round' && !step.result
-          ? { ...step, result: { updated: res.alternatives.length, source: res.source, preferences: res.detected_preferences } }
-          : step),
+        round: null,
+        roundsDone: res.round,
+        preferences: res.detected_preferences,
       }
     }
     case 'start':
@@ -244,9 +252,8 @@ export function infeasible(state: ReactiveState): string[] {
 }
 
 export function canSendSchedule(state: ReactiveState): boolean {
-  const step = [...state.timeline].reverse().find(s => s.kind === 'schedule_round')
-  if (state.phase !== 'round_answering' || step?.kind !== 'schedule_round') return false
-  return step.questions.every(q => {
+  if (state.phase !== 'round_answering' || !state.round) return false
+  return state.round.questions.every(q => {
     const answer = state.scheduleAnswers[q.id]
     if (!answer?.option_id) return false
     return !(answer.option_id === 'other' && q.allow_free_text && q.kind === 'why') || Boolean(answer.free_text?.trim())

@@ -58,6 +58,27 @@ WHEN_OPTIONS = [
     {"id": "any", "label": "Any free time", "com_b": "opportunity"},
 ]
 
+# Typed reasons, read by the rules when there is no model. First match wins.
+KEYWORDS = [
+    ("tired", r"\b(tired|exhausted|drained|sleepy|no energy|low energy|worn out)\b"),
+    ("forget", r"\b(forget\w*|forgot\w*|remember\w*|slip(s|ped)? my mind)\b"),
+    ("travel", r"\b(commut\w*|travel\w*|bus|train|subway|driv\w*|on the way)\b"),
+    ("place", r"\b(rain\w*|cold|hot|weather|snow\w*|dark|outside|nowhere|no space)\b"),
+    ("mood", r"\b(don'?t feel like|not in the mood|unmotivated|lazy|boring|hate|don'?t want|"
+             r"don'?t like)\b"),
+    ("booked", r"\b(class|lecture|lab|meeting|work|shift|exam|busy|appointment|practice|"
+               r"seminar|plans?)\b"),
+]
+REASON_COM_B = {"booked": "opportunity", "travel": "opportunity", "place": "opportunity",
+                "tired": "capability", "forget": "capability", "mood": "motivation"}
+
+
+def classify(text: str) -> str | None:
+    """The likely barrier in a typed reason, for the rules. None when nothing matches."""
+    lowered = text.lower().replace("’", "'")
+    return next((reason for reason, pattern in KEYWORDS if re.search(pattern, lowered)), None)
+
+
 # What each barrier means for the next time, in plain words (used in the rule-based "because").
 BECAUSE = {
     "booked": "Your time was already taken, so this moves to a gap your calendar shows as free.",
@@ -557,6 +578,10 @@ def rule_alternative(item: dict, answers: list[dict], *, taken: list, rejected: 
     when = next((a["option_id"] for a in answers if a["kind"] == "when"), None)
     reason = why["option_id"] if why and why["option_id"] in BECAUSE else "other"
     com_b = why["com_b"] if why and why["com_b"] in COM_B else "opportunity"
+    typed = (why or {}).get("free_text") or ""
+    if reason == "other" and typed and classify(typed):  # read the student's own words
+        reason = classify(typed)
+        com_b = REASON_COM_B[reason]
     original = dt.datetime.fromisoformat(item["start"]).astimezone(zone) if item.get(
         "start") else None
     minutes = _minutes(item)
@@ -568,6 +593,12 @@ def rule_alternative(item: dict, answers: list[dict], *, taken: list, rejected: 
         title = f"Indoor {_lower_first(title)}"
 
     windows = set(TIME_WINDOWS) - calendar["avoid"] or set(TIME_WINDOWS)
+    if typed:  # "not in the afternoon, mornings are better" shapes this time too
+        said = feedback_prefs.detect(typed)
+        windows = windows - {p["window"] for p in said if p["stance"] == "avoid"} or windows
+        liked = {p["window"] for p in said if p["stance"] == "prefer"}
+        if liked and when not in TIME_WINDOWS:
+            windows = liked
     if when in TIME_WINDOWS:
         windows = {when}
     prefer = original.time() if original and (reason == "forget" or when is None) else None

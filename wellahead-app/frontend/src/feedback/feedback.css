@@ -17,6 +17,3 @@
 .fb-pref button { padding: 0 .15rem; min-height: 0; font-size: .75rem; }
 .fb-saved h2 { margin: 0; }
 .fb-saved p { margin: .1rem 0 .45rem; }
-.fb-round-intro { margin: 0 0 .5rem; }
-.fb-round-result { margin-top: .75rem; display: grid; gap: .4rem; }
-.fb-round-result p { margin: 0; }

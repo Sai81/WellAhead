@@ -273,3 +273,28 @@ def test_an_alternative_that_breaks_the_rules_is_replaced_by_the_rules(browser_w
         {"question_id": rnd["questions"][0]["id"], "option_id": "rushed"}]).json
     assert reply["source"] == "rules"
     assert reply["alternatives"][0]["start"] != items[0]["start"]
+
+
+@pytest.mark.parametrize("text, reason", [
+    ("I'm always exhausted after lab", "tired"),
+    ("I keep forgetting", "forget"),
+    ("that's when I'm on the bus", "travel"),
+    ("it's usually raining then", "place"),
+    ("honestly I just don't feel like it", "mood"),
+    ("I have a lecture", "booked"),
+    ("no idea", None),
+])
+def test_typed_reasons_are_read_by_the_rules(text, reason):
+    assert schedule_feedback.classify(text) == reason
+
+
+def test_typed_reason_alone_shapes_the_new_time(browser_with):
+    client, headers = browser_with()
+    session_id, items = planned(client, headers)
+    rnd = ask(client, headers, session_id, [items[0]["id"]]).json
+    answers = [{"question_id": q["id"], "option_id": "other",
+                **({"free_text": "Too drained after class, mornings work better"}
+                   if q["kind"] == "why" else {})} for q in rnd["questions"]]
+    alt = answer(client, headers, rnd["round_id"], answers).json["alternatives"][0]
+    assert alt["com_b"] == "capability" and alt["title"] == "10-minute walk"
+    assert 8 <= int(alt["start"][11:13]) < 11

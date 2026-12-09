@@ -33,35 +33,34 @@ test('a flagged drop leads to a question, then a reviewed plan the student can s
   // e) mark each item feasible or not, i) Continue
   await items.nth(0).getByRole('button', { name: 'Looks good' }).click()
   await items.nth(1).getByRole('button', { name: 'Doesn’t fit' }).click()
-  await expect(plan).toContainText('Next: a quick question about the time that doesn’t fit.')
+  await expect(plan).toContainText('Next: a quick question so we can find a better time.')
   await proceed.click()
 
-  // a) b) COM-B questions about why
-  const round = page.getByRole('article').filter({ hasText: 'Why doesn’t this time work?' })
-  await expect(round).toContainText('tricky for the 15-minute walk')
-  const findTimes = round.getByRole('button', { name: 'Find new times' })
-  await expect(findTimes).toBeDisabled()
-  await round.getByRole('button', { name: "I'll be too tired then" }).click()
-  await expect(round).toContainText('Barrier type: capability')
-  await round.getByRole('button', { name: 'Evening' }).click()
-  await findTimes.click()
+  // a) b) COM-B questions open right under the item, one at a time
+  const asked = items.nth(1)
+  await expect(asked).toContainText('tricky for the 15-minute walk')
+  await expect(asked).not.toContainText('Which time would suit you better?')
+  const find = plan.getByRole('button', { name: 'Find a new time' })
+  await expect(find).toBeDisabled()
+  await asked.getByRole('button', { name: "I'll be too tired then" }).click()
+  await asked.getByRole('button', { name: 'Evening' }).click()
+  await find.click()
 
-  // c) d) an alternative replaces the item, then k) loop once more
-  await expect(round).toContainText('A new time is in your plan above.')
+  // c) d) the new time replaces the item in place, then k) loop once more
   await expect(items.nth(1)).toContainText('New time')
-  await expect(items.nth(1)).toContainText('Barrier addressed: capability')
+  await expect(items.nth(1)).toContainText('Easier on your energy')
   await expect(items.nth(1)).toContainText('10-minute walk')
+  await expect(plan).toContainText('Does the new time work? Mark it above.')
   await items.nth(1).getByRole('button', { name: 'Doesn’t fit' }).click()
   await proceed.click()
-  const round2 = page.getByRole('article').filter({ hasText: 'Round 2' })
-  await round2.getByRole('button', { name: 'Something else is booked then' }).click()
-  await round2.getByRole('button', { name: 'Any free time' }).click()
-  await round2.getByRole('button', { name: 'Find new times' }).click()
-  await expect(round2).toContainText('A new time is in your plan above.')
+  await items.nth(1).getByRole('button', { name: 'Something else is booked then' }).click()
+  await items.nth(1).getByRole('button', { name: 'Any free time' }).click()
+  await plan.getByRole('button', { name: 'Find a new time' }).click()
+  await expect(items.nth(1)).toContainText('Fits your schedule')
 
   // j) everything feasible: Continue starts the plan
   await items.nth(1).getByRole('button', { name: 'Looks good' }).click()
-  await expect(plan).toContainText('Everything works, so Continue starts your 3-day plan.')
+  await expect(plan).toContainText('Everything works. Continue starts your plan.')
   const start = proceed
   await start.click()
   await expect(plan.getByRole('status')).toContainText('Plan started')
@@ -151,16 +150,17 @@ test('a typed reason can be saved as a timing preference that shapes plans', asy
   await items.nth(1).getByRole('button', { name: 'Looks good' }).click()
   await plan.getByRole('button', { name: 'Continue' }).click()
 
-  const round = page.getByRole('article').filter({ hasText: 'tricky for the 15-minute walk' })
-  await round.getByRole('button', { name: 'Something else', exact: true }).click()
-  await round.getByLabel('What gets in the way?').fill("I don't like to walk during the afternoon")
-  await round.getByRole('button', { name: 'Any free time' }).click()
-  await round.getByRole('button', { name: 'Find new times' }).click()
+  const asked = items.nth(0)
+  // Typing alone is enough: no button needed
+  await asked.getByLabel('Or say it in your own words').fill("I don't like to walk during the afternoon")
+  await expect(asked.getByRole('button', { name: 'Something else', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await asked.getByRole('button', { name: 'Any free time' }).click()
+  await plan.getByRole('button', { name: 'Find a new time' }).click()
 
-  await expect(round).toContainText('Remember this for future plans?')
-  await expect(round).toContainText('Avoid afternoons')
-  await round.getByRole('button', { name: 'Save preference' }).click()
-  await expect(round).toContainText('Saved. New plans will follow it.')
+  const remember = plan.getByRole('group', { name: 'Remember for future plans' })
+  await expect(remember).toContainText('Remember avoid afternoons for future plans?')
+  await remember.getByRole('button', { name: 'Save' }).click()
+  await expect(remember).toHaveCount(0)
 
   const saved = page.getByRole('region', { name: 'Your timing preferences' })
   await expect(saved).toContainText('Avoid afternoons')

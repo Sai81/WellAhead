@@ -3,6 +3,7 @@ name = "wellahead-foundation"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+    "anthropic>=2.18,<3",
     "authlib>=1.9,<2",
     "cryptography>=44",
     "flask>=3.1,<4",

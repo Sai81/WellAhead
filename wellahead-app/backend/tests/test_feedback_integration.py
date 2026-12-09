@@ -262,3 +262,112 @@ def test_kept_suggestions_and_barrier_summary(browser):
     assert summary["barriers"] == {"forgot": 1}
     assert summary["com_b"] == {"capability": 1}
     assert (summary["suggestions_kept"], summary["suggestions_dismissed"]) == (1, 1)
+
+
+def revise(client, headers, session_id, item_id, reason_id, **extra):
+    return client.post(f"{REACTIVE}/revise", headers=headers, json={
+        "session_id": session_id, "item_id": item_id, "reason_id": reason_id, **extra,
+    })
+
+
+@pytest.mark.parametrize("prefer, hours", [
+    ("morning", (8, 11)), ("afternoon", (14, 17)), ("evening", (17, 20)),
+])
+def test_doesnt_fit_follow_up_moves_to_the_part_of_day_asked_for(browser, prefer, hours):
+    client, headers = browser
+    session_id, items = planned(client, headers)
+    reply = revise(client, headers, session_id, items[0]["id"], "too_tired", prefer=prefer)
+    assert reply.status_code == 200
+    item = reply.json["item"]
+    assert hours[0] <= int(item["start"][11:13]) < hours[1]
+    assert item["rationale"] == f"Moved to the {prefer} after your feedback."
+    checked = client.post(f"{ROUTE}/check", headers=headers, json={"items": [
+        {"id": "x", "start": item["start"], "end": item["end"]}]}).json
+    assert checked["results"][0]["status"] == "fits"
+    other = next(i for i in items if i["id"] != items[0]["id"])
+    assert item["date"] != other["date"]  # still one activity per day
+
+
+def test_doesnt_fit_follow_up_another_day(browser):
+    client, headers = browser
+    session_id, items = planned(client, headers)
+    item = revise(client, headers, session_id, items[0]["id"], "commute",
+                  prefer="another_day").json["item"]
+    assert item["date"] != items[0]["date"]
+    assert item["rationale"] == "Moved to another day after your feedback."
+
+
+def test_doesnt_fit_without_a_preference_still_works_and_bad_values_are_refused(browser):
+    client, headers = browser
+    session_id, items = planned(client, headers)
+    assert revise(client, headers, session_id, items[0]["id"], "too_tired",
+                  prefer="midnight").status_code == 400
+    assert revise(client, headers, session_id, items[0]["id"], "other_plans").status_code == 200
+
+
+# ---------------------------------------------------------------- timing preferences
+
+PREFS = f"{ROUTE}/preferences"
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("I don't like to walk during the afternoon", [("afternoon", "avoid")]),
+    ("Afternoons are packed with labs", [("afternoon", "avoid")]),
+    ("I'd rather go in the morning", [("morning", "prefer")]),
+    ("Not in the afternoon, mornings work better", [("afternoon", "avoid"), ("morning", "prefer")]),
+    ("Too tired at night but lunch is good", [("evening", "avoid"), ("midday", "prefer")]),
+    ("My knee hurts", []),
+])
+def test_detects_timing_preferences_in_a_typed_reason(browser, text, expected):
+    client, headers = browser
+    matches = client.post(f"{PREFS}/detect", headers=headers, json={"text": text}).json["matches"]
+    assert [(m["window"], m["stance"]) for m in matches] == expected
+
+
+def test_preferences_are_saved_replaced_and_removed(browser):
+    client, headers = browser
+    save = {"window": "afternoon", "stance": "avoid", "note": "I don't like walking then"}
+    assert client.post(PREFS, headers=headers, json=save).json["label"] == "Avoid afternoons"
+    client.post(PREFS, headers=headers, json={"window": "morning", "stance": "prefer"})
+    client.post(PREFS, headers=headers, json={**save, "stance": "prefer"})  # replaces
+    saved = client.get(PREFS).json["preferences"]
+    assert {(p["window"], p["stance"]) for p in saved} == {("morning", "prefer"),
+                                                          ("afternoon", "prefer")}
+    assert client.delete(f"{PREFS}/afternoon", headers=headers).status_code == 200
+    assert client.delete(f"{PREFS}/afternoon", headers=headers).status_code == 404
+    assert client.post(PREFS, headers=headers,
+                       json={"window": "night", "stance": "avoid"}).status_code == 400
+
+
+def test_saved_avoid_keeps_new_plans_out_of_that_part_of_the_day(browser):
+    client, headers = browser
+    _, items = planned(client, headers)
+    assert any(11 <= int(i["start"][11:13]) < 14 for i in items)  # demo walks land at midday
+
+    client.post(PREFS, headers=headers, json={"window": "midday", "stance": "avoid"})
+    _, items = planned(client, headers)
+    timed = [i for i in items if i["start"]]
+    assert timed and not any(11 <= int(i["start"][11:13]) < 14 for i in timed)
+
+
+def test_something_else_reason_with_one_time_avoid(browser):
+    client, headers = browser
+    session_id, items = planned(client, headers)
+    reply = revise(client, headers, session_id, items[0]["id"], "other", avoid=["midday"])
+    item = reply.json["item"]
+    assert reply.status_code == 200 and item["start"]
+    assert not 11 <= int(item["start"][11:13]) < 14
+    assert client.get(PREFS).json["preferences"] == []  # nothing saved for "just this time"
+    decision = decide(client, headers, session_id, items[1]["id"], "rejected", reason_id="other",
+                      note="I don't like walking at lunch")
+    assert decision.status_code == 200
+
+
+def test_check_in_suggestions_respect_saved_preferences(browser):
+    client, headers = browser
+    session_id, items = checked_in(client, headers)
+    for window in ("midday", "afternoon", "evening"):
+        client.post(PREFS, headers=headers, json={"window": window, "stance": "avoid"})
+    suggestion = reflect(client, headers, session_id, items[0]["id"], "schedule_clash",
+                         "one_off").json["suggestion"]
+    assert 8 <= int(suggestion["start"][11:13]) < 11  # only mornings are left

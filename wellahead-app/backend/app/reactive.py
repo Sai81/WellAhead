@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from . import baselines, fixtures, health
+from . import baselines, feedback_prefs, fixtures, health
 from .calendar import get_calendar_busy
 from .contracts import CalendarBusy, CalendarRange, DateRange, Metric, Mode
 from .db import transaction
@@ -106,7 +106,12 @@ class ReviseInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     session_id: str = Field(max_length=64)
     item_id: str = Field(max_length=64)
-    reason_id: Literal["commute", "too_tired", "other_plans"]
+    reason_id: Literal["commute", "too_tired", "other_plans", "other"]
+    # Follow-up "When would work better?". None = no preference.
+    prefer: Literal["morning", "midday", "afternoon", "evening", "another_day"] | None = None
+    # Parts of the day to keep out of, just this time. Saved preferences apply on top.
+    avoid: list[Literal["morning", "midday", "afternoon", "evening"]] = Field(
+        default_factory=list, max_length=4)
 
 
 class StartInput(BaseModel):
@@ -435,7 +440,9 @@ def _build_plan(user: str, context: dict, clock: Clock, agent: ReactiveAgent) ->
     upcoming = busy_by_day(calendar, start, end, clock.timezone)
     context["plan_window"] = {"start_date": start.isoformat(), "end_date": end.isoformat()}
     context["upcoming_calendar"] = upcoming
-    context["free_gaps"] = free_gaps(upcoming, clock.timezone, clock.now)
+    context["free_gaps"] = feedback_prefs.drop_windows(
+        free_gaps(upcoming, clock.timezone, clock.now), feedback_prefs.avoided(user), clock.timezone
+    )
     items, dropped = validate_plan(agent.recovery_plan(context), upcoming, start, end)
     return {"window": context["plan_window"], "calendar": upcoming, "items": items,
             "dropped": dropped, "source": _source(context, "plan")}
@@ -554,6 +561,12 @@ def revise(user: str, body: ReviseInput, agent: ReactiveAgent) -> dict:
         raise ReactiveError("not_found", "That plan item no longer exists.", 404)
     others = [i for i in plan["items"] if i["id"] != body.item_id]
     context["plan_items"] = others
+    context["prefer"] = body.prefer
+    avoid = feedback_prefs.avoided(user) | set(body.avoid)
+    if body.prefer in avoid:
+        avoid.discard(body.prefer)  # asking for a part of the day overrides avoiding it
+    context["free_gaps"] = feedback_prefs.drop_windows(
+        context["free_gaps"], avoid, context["timezone"])
     raw = agent.revise_item(context, current, body.reason_id)
     start = dt.date.fromisoformat(plan["window"]["start_date"])
     end = dt.date.fromisoformat(plan["window"]["end_date"])

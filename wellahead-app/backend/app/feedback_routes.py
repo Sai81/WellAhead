@@ -1,6 +1,6 @@
 from flask import Blueprint, g, request
 
-from . import feedback, feedback_coach
+from . import feedback, feedback_coach, feedback_prefs, schedule_feedback
 from .reactive_routes import _clock
 
 blueprint = Blueprint("feedback", __name__, url_prefix="/api/v1/feedback")
@@ -77,3 +77,47 @@ def suggestion_decision(reflection_id: str):
 @blueprint.get("/kept")
 def kept():
     return feedback_coach.kept_suggestions(g.user_id)
+
+
+# ---------------------------------------------------------------- timing preferences
+
+
+@blueprint.get("/preferences")
+def preferences():
+    return {"preferences": feedback_prefs.list_preferences(g.user_id)}
+
+
+@blueprint.post("/preferences/detect")
+def detect_preferences():
+    body = feedback_prefs.DetectInput.model_validate(request.get_json())
+    return {"matches": feedback_prefs.detect(body.text)}
+
+
+@blueprint.post("/preferences")
+def save_preference():
+    body = feedback_prefs.PreferenceInput.model_validate(request.get_json())
+    return feedback_prefs.save_preference(g.user_id, body, _clock().now)
+
+
+@blueprint.delete("/preferences/<window>")
+def delete_preference(window: str):
+    if not feedback_prefs.delete_preference(g.user_id, window):
+        return _error("not_found", "That preference is not saved.", 404)
+    return {"deleted": window}
+
+
+# ---------------------------------------------------------------- schedule feedback loop
+
+
+@blueprint.post("/schedule/questions")
+def schedule_questions():
+    """a) + b): items marked "Doesn't fit" -> COM-B questions about why."""
+    body = schedule_feedback.RoundInput.model_validate(request.get_json())
+    return schedule_feedback.start_round(g.user_id, body, _clock())
+
+
+@blueprint.post("/schedule/<round_id>/alternatives")
+def schedule_alternatives(round_id: str):
+    """c) + d): the student's answers -> one alternative time per item."""
+    body = schedule_feedback.AnswersInput.model_validate(request.get_json())
+    return schedule_feedback.finish_round(g.user_id, round_id, body, _clock())

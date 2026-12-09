@@ -10,3 +10,13 @@
 .fb-if-then { font-weight: 600; }
 .fb-tag { font-size: .75rem; color: var(--muted); border-top: 1px dashed var(--line, #d9e0d6); padding-top: .4rem; }
 .fb-suggestion .rx-start { display: flex; gap: .5rem; align-items: center; margin-top: .35rem; }
+.fb-other { display: flex; flex-wrap: wrap; gap: .45rem; align-items: end; }
+.fb-other label { flex: 1 1 16rem; display: grid; gap: .25rem; }
+.fb-pref-list { display: flex; flex-wrap: wrap; gap: .35rem; list-style: none; margin: 0; padding: 0; }
+.fb-pref { display: inline-flex; align-items: center; gap: .25rem; font-size: .78rem; background: #eef3ea; border-radius: 999px; padding: .2rem .6rem; }
+.fb-pref button { padding: 0 .15rem; min-height: 0; font-size: .75rem; }
+.fb-saved h2 { margin: 0; }
+.fb-saved p { margin: .1rem 0 .45rem; }
+.fb-round-intro { margin: 0 0 .5rem; }
+.fb-round-result { margin-top: .75rem; display: grid; gap: .4rem; }
+.fb-round-result p { margin: 0; }

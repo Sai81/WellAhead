@@ -1,0 +1,137 @@
+"""Timing preferences: parts of the day a student wants activities kept out of, or put in.
+
+A student who says an item doesn't fit can type their own reason ("I don't like walking in the
+afternoon"). ``detect`` spots the part of the day and whether it is a dislike or a preference,
+the student confirms, and the saved preference shapes every later plan:
+
+- new reactive plans: avoided parts of the day are removed from the free gaps the plan uses
+- revising an item: the same, plus any one-time avoid the student chose
+- check-in suggestions: avoided parts of the day are skipped when picking the next time
+"""
+
+import datetime as dt
+import re
+from typing import Literal
+from zoneinfo import ZoneInfo
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from .db import transaction
+from .google_connection import database
+from .time_windows import TIME_WINDOWS
+
+Window = Literal["morning", "midday", "afternoon", "evening"]
+Stance = Literal["avoid", "prefer"]
+MIN_PIECE_MINUTES = 10
+
+LABELS = {
+    ("avoid", "morning"): "Avoid mornings", ("avoid", "midday"): "Avoid midday",
+    ("avoid", "afternoon"): "Avoid afternoons", ("avoid", "evening"): "Avoid evenings",
+    ("prefer", "morning"): "Prefer mornings", ("prefer", "midday"): "Prefer midday",
+    ("prefer", "afternoon"): "Prefer afternoons", ("prefer", "evening"): "Prefer evenings",
+}
+
+WINDOW_WORDS = {
+    "morning": r"mornings?|breakfast",
+    "midday": r"midday|noon|lunch(?:time)?",
+    "afternoon": r"afternoons?",
+    "evening": r"evenings?|nights?|after dinner|dinner",
+}
+NEGATIVE = re.compile(
+    r"\b(don'?t|doesn'?t|do not|not|never|hate|dislike|avoid|can'?t|cannot|no|too|busy|tired|"
+    r"hard|bad)\b"
+)
+POSITIVE = re.compile(r"\b(like|love|prefer|rather|better|best|works?|enjoy|good|instead)\b")
+CLAUSES = re.compile(r"[.,;!?]|\bbut\b|\band\b|\bso\b|\bwhereas\b")
+
+
+class PreferenceInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    window: Window
+    stance: Stance
+    note: str | None = Field(default=None, max_length=280)
+
+
+class DetectInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=280)
+
+
+def detect(text: str) -> list[dict]:
+    """Timing preferences in a typed reason, clause by clause.
+
+    In a "doesn't fit" reason a bare mention ("afternoons are packed") counts as avoid, a
+    mention with liking words ("mornings work better") counts as prefer, and negation wins
+    ("I don't like walking in the afternoon" = avoid afternoon).
+    """
+    found: dict[str, str] = {}
+    for clause in CLAUSES.split(text.lower().replace("’", "'")):
+        for window, words in WINDOW_WORDS.items():
+            if not re.search(rf"\b(?:{words})\b", clause):
+                continue
+            stance = "avoid" if NEGATIVE.search(clause) or not POSITIVE.search(clause) else "prefer"
+            found.setdefault(window, stance)
+    return [{"window": w, "stance": s, "label": LABELS[(s, w)]} for w, s in found.items()]
+
+
+def list_preferences(user: str) -> list[dict]:
+    with transaction(database()) as db:
+        rows = db.execute(
+            "SELECT time_window, stance, note, created_at FROM timing_preferences "
+            "WHERE user_id = ? ORDER BY created_at",
+            (user,),
+        ).fetchall()
+    return [{"window": r["time_window"], "stance": r["stance"], "note": r["note"],
+             "label": LABELS[(r["stance"], r["time_window"])], "created_at": r["created_at"]}
+            for r in rows]
+
+
+def save_preference(user: str, body: PreferenceInput, now: dt.datetime) -> dict:
+    note = (body.note or "").strip() or None
+    with transaction(database(), write=True) as db:
+        db.execute(
+            "INSERT INTO timing_preferences (user_id, time_window, stance, note, created_at) "
+            "VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, time_window) DO UPDATE SET "
+            "stance = excluded.stance, note = excluded.note, created_at = excluded.created_at",
+            (user, body.window, body.stance, note, now.isoformat()),
+        )
+    return {"window": body.window, "stance": body.stance, "label": LABELS[(body.stance, body.window)]}
+
+
+def delete_preference(user: str, window: str) -> bool:
+    with transaction(database(), write=True) as db:
+        return db.execute(
+            "DELETE FROM timing_preferences WHERE user_id = ? AND time_window = ?", (user, window)
+        ).rowcount > 0
+
+
+def avoided(user: str) -> set[str]:
+    return {p["window"] for p in list_preferences(user) if p["stance"] == "avoid"}
+
+
+def drop_windows(gaps: list[dict], windows: set[str], tz: str) -> list[dict]:
+    """Cut avoided parts of the day out of free gaps. Pieces shorter than 10 minutes go."""
+    if not windows:
+        return gaps
+    zone = ZoneInfo(tz)
+    out = []
+    for gap in gaps:
+        pieces = [(dt.datetime.fromisoformat(gap["start"]).astimezone(zone),
+                   dt.datetime.fromisoformat(gap["end"]).astimezone(zone))]
+        for name in windows:
+            lo, hi = TIME_WINDOWS[name]
+            cut = []
+            for start, end in pieces:
+                block_start = dt.datetime.combine(start.date(), dt.time(lo), zone)
+                block_end = dt.datetime.combine(start.date(), dt.time(hi), zone)
+                if end <= block_start or start >= block_end:
+                    cut.append((start, end))
+                    continue
+                if start < block_start:
+                    cut.append((start, block_start))
+                if end > block_end:
+                    cut.append((block_end, end))
+            pieces = cut
+        out += [{"start": s.isoformat(), "end": e.isoformat()} for s, e in pieces
+                if e - s >= dt.timedelta(minutes=MIN_PIECE_MINUTES)]
+    return out

@@ -15,6 +15,7 @@ from typing import Any
 
 from .llm import Model, ModelError
 from .reactive import validate_plan, validate_questions
+from .time_windows import TIME_WINDOWS
 
 log = logging.getLogger(__name__)
 
@@ -219,6 +220,18 @@ def slot(gap: dict[str, str], minutes: int = 15) -> tuple[dt.datetime, dt.dateti
     return begin, begin + length
 
 
+
+
+def slot_in_window(gap: dict[str, str], window: tuple[int, int], minutes: int = 15):
+    """Earliest place for the activity inside both the gap and the requested part of the day."""
+    start, end = dt.datetime.fromisoformat(gap["start"]), dt.datetime.fromisoformat(gap["end"])
+    lo = start.replace(hour=window[0], minute=0, second=0, microsecond=0)
+    hi = start.replace(hour=window[1], minute=0, second=0, microsecond=0)
+    begin, finish = max(start, lo), min(end, hi)
+    length = dt.timedelta(minutes=minutes)
+    return (begin, begin + length) if finish - begin >= length else None
+
+
 OTHER = {"id": "other", "label": "Something else"}
 UNWELL = {"id": "unwell", "label": "Felt unwell"}
 
@@ -364,6 +377,17 @@ class RuleBasedAgent:
             })
         return items
 
+    @staticmethod
+    def _allowed(placed, rejected, minute_of_day: int, reason_id: str, prefer: str | None) -> bool:
+        start = placed[0]
+        if start == rejected:
+            return False
+        if reason_id == "commute" and abs(start.hour * 60 + start.minute - minute_of_day) < 60:
+            return False
+        if (reason_id == "other_plans" or prefer == "another_day") and start.date() == rejected.date():
+            return False
+        return True
+
     def revise_item(self, context: dict[str, Any], item: dict[str, Any], reason_id: str):
         if not item.get("start"):
             return {**item, "repeat": "once",
@@ -373,25 +397,35 @@ class RuleBasedAgent:
         rejected = dt.datetime.fromisoformat(item["start"])
         taken = {i["start"] for i in context.get("plan_items", []) if i.get("start")}
         minute_of_day = rejected.hour * 60 + rejected.minute
+        prefer = context.get("prefer")
+        window = TIME_WINDOWS.get(prefer)
+        length = round((dt.datetime.fromisoformat(item["end"]) - rejected).total_seconds() / 60) \
+            if item.get("end") else 15
         candidates = []
         for gap in context["free_gaps"]:
-            placed = slot(gap)
-            if not placed or placed[0] == rejected:
+            if window:
+                options = [slot_in_window(gap, window, length)]
+            elif prefer == "another_day":  # any part of another day will do
+                options = [slot(gap)] + [slot_in_window(gap, w, length) for w in TIME_WINDOWS.values()]
+            else:
+                options = [slot(gap)]
+            placed = next((o for o in options if o and self._allowed(
+                o, rejected, minute_of_day, reason_id, prefer)), None)
+            if not placed:
                 continue
             start, end = placed
             if any(start.date().isoformat() == t[:10] for t in taken):
-                continue
-            if reason_id == "commute" and abs(start.hour * 60 + start.minute - minute_of_day) < 60:
-                continue
-            if reason_id == "other_plans" and start.date() == rejected.date():
                 continue
             candidates.append((start, end))
         if reason_id == "too_tired":
             candidates.sort(key=lambda c: (c[0].hour, c[0].minute))
         if not candidates:
+            wanted = f" in the {prefer}" if window else ""
             return {**item, "start": None, "end": None, "repeat": "once",
                     "title": item["title"] + " at a time you choose",
-                    "rationale": "No other open slot fits, so pick a time that works for you."}
+                    "rationale": f"No open slot{wanted} fits, so pick a time that works for you."}
         start, end = candidates[0]
+        moved = {"another_day": "Moved to another day"}.get(
+            prefer, f"Moved to the {prefer}" if window else "Moved")
         return {**item, "date": start.date().isoformat(), "start": start.isoformat(),
-                "end": end.isoformat(), "rationale": "Moved after your feedback."}
+                "end": end.isoformat(), "rationale": f"{moved} after your feedback."}

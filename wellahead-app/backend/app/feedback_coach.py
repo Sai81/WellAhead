@@ -23,10 +23,11 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import reactive
+from . import feedback_prefs, reactive
 from .db import transaction
 from .feedback import FeedbackError, Journey, _latest
 from .google_connection import database
+from .time_windows import TIME_WINDOWS
 
 # ---------------------------------------------------------------- question catalog
 
@@ -115,7 +116,7 @@ CUES = {
     "get_ready_for_bed": "When I start getting ready for bed",
 }
 
-WINDOWS = {"morning": (8, 11), "midday": (11, 14), "afternoon": (14, 17), "evening": (17, 20)}
+WINDOWS = TIME_WINDOWS
 SLOT_STEP_MINUTES = 15
 MIN_MINUTES = 5
 
@@ -242,6 +243,10 @@ def suggest(user: str, item: dict, barrier: str, answer: str, clock: reactive.Cl
     backup = None
     cue = None
 
+    avoid = feedback_prefs.avoided(user)
+    if windows - avoid:
+        windows -= avoid  # saved "avoid" preferences, unless they would rule out every time
+
     if barrier == "schedule_clash":
         if answer == "usually" and original:
             windows -= {_window_of(original)}  # stay as close as possible to the old time
@@ -251,7 +256,7 @@ def suggest(user: str, item: dict, barrier: str, answer: str, clock: reactive.Cl
         cue = CUES[answer]
         backup = "If I miss the moment, I'll do it at my next break."
     elif barrier == "low_energy":
-        windows, prefer = {answer}, None
+        windows, prefer = {answer}, None  # the student just named this time: it wins
         minutes = _round5(minutes / 2)
         title = _with_minutes(title, minutes)
         backup = "If I'm still tired, I'll do just 5 minutes and stop there."

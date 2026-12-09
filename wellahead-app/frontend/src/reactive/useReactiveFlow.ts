@@ -1,7 +1,7 @@
 import { useReducer } from 'react'
 import { write, type Session } from '../api'
-import { canSubmit, initialState, reducer, undecided, type Phase } from './reactiveState'
-import type { AnswerResponse, DiagnoseRequest, DiagnoseResponse, PlanItem } from './types'
+import { canSendSchedule, canSubmit, infeasible, initialState, reducer, undecided, type Phase } from './reactiveState'
+import type { AnswerResponse, DiagnoseRequest, DiagnoseResponse, ScheduleAlternativesResponse, ScheduleQuestionsResponse } from './types'
 
 const message = (problem: unknown, fallback: string) => (problem instanceof Error ? problem.message : fallback)
 
@@ -45,28 +45,50 @@ export function useReactiveFlow(session: Session) {
   }
 
   /** Save the decision for plan feedback. A failed save never blocks the plan review. */
-  function saveDecision(itemId: string, decision: 'accepted' | 'rejected', reasonId?: string) {
+  function saveDecision(itemId: string, decision: 'accepted' | 'rejected', reasonId?: string, note?: string) {
     if (!state.sessionId) return Promise.resolve()
     return write('/feedback/decision', 'POST', session, {
-      journey: 'reactive', session_id: state.sessionId, item_id: itemId, decision, reason_id: reasonId,
+      journey: 'reactive', session_id: state.sessionId, item_id: itemId, decision, reason_id: reasonId, note,
     }).catch(() => undefined)
   }
 
-  async function revise(itemId: string, reasonId: string) {
-    if (!state.sessionId) return
-    dispatch({ type: 'item', itemId, status: 'revising' })
-    await saveDecision(itemId, 'rejected', reasonId) // save against the original item before it changes
+  /**
+   * Continue: every item is marked. Any "Doesn't fit" starts a round of the schedule feedback
+   * loop (questions about why, then new times). Everything feasible starts the plan.
+   */
+  async function continueReview() {
+    if (!state.sessionId || undecided(state) > 0) return
+    const ids = infeasible(state)
+    if (!ids.length) return startPlan()
+    dispatch({ type: 'round_start' })
     try {
-      const { item } = await write<{ item: PlanItem }>('/reactive/revise', 'POST', session,
-        { session_id: state.sessionId, item_id: itemId, reason_id: reasonId })
-      dispatch({ type: 'item_revised', item })
+      const res = await write<ScheduleQuestionsResponse>('/feedback/schedule/questions', 'POST', session,
+        { session_id: state.sessionId, item_ids: ids })
+      if (res.status === 'round_limit') dispatch({ type: 'round_limit', items: res.items })
+      else dispatch({ type: 'round_questions', roundId: res.round_id, round: res.round, questions: res.questions, source: res.source })
     } catch (problem) {
-      dispatch({ type: 'item', itemId, status: 'asking', problem: message(problem, 'Couldn’t find another time.') })
+      dispatch({ type: 'failed', message: message(problem, 'Couldn’t ask about those times.'), backTo: 'reviewing' })
+    }
+  }
+
+  async function sendScheduleAnswers() {
+    const step = [...state.timeline].reverse().find(s => s.kind === 'schedule_round')
+    if (step?.kind !== 'schedule_round' || !canSendSchedule(state)) return
+    const answers = step.questions.map(q => {
+      const answer = state.scheduleAnswers[q.id]
+      return { ...answer, free_text: answer.free_text?.trim() || undefined }
+    })
+    dispatch({ type: 'round_working' })
+    try {
+      const res = await write<ScheduleAlternativesResponse>(`/feedback/schedule/${step.roundId}/alternatives`, 'POST', session, { answers })
+      dispatch({ type: 'round_done', res })
+    } catch (problem) {
+      dispatch({ type: 'failed', message: message(problem, 'Couldn’t find new times.'), backTo: 'round_answering' })
     }
   }
 
   async function startPlan() {
-    if (!state.sessionId || undecided(state) > 0) return
+    if (!state.sessionId || undecided(state) > 0 || infeasible(state).length) return
     dispatch({ type: 'start' })
     const res = await call<{ follow_up_at: string }>('/start', { session_id: state.sessionId }, 'reviewing')
     if (res) dispatch({ type: 'started', followUpAt: res.follow_up_at })
@@ -83,10 +105,15 @@ export function useReactiveFlow(session: Session) {
       void saveDecision(itemId, 'accepted')
       dispatch({ type: 'item', itemId, status: 'accepted' })
     },
-    reject: (itemId: string) => dispatch({ type: 'item', itemId, status: 'asking' }),
+    reject: (itemId: string) => dispatch({ type: 'item', itemId, status: 'infeasible' }),
+    pickSchedule: (questionId: string, optionId: string) => dispatch({ type: 'schedule_pick', questionId, optionId }),
+    setScheduleText: (questionId: string, text: string) => dispatch({ type: 'schedule_free_text', questionId, text }),
+    canSendSchedule: canSendSchedule(state),
+    infeasible: infeasible(state).length,
     run,
     submitAnswers,
-    revise,
+    continueReview,
+    sendScheduleAnswers,
     startPlan,
   }
 }

@@ -1,4 +1,4 @@
-import type { AnswerResponse, Answer, Comparison, DiagnoseRequest, DiagnoseResponse, GroupedCalendar, PlanItem, Question } from './types'
+import type { AnswerResponse, Answer, Comparison, DetectedPreference, DiagnoseRequest, DiagnoseResponse, GroupedCalendar, PlanItem, Question, ScheduleAlternativesResponse, ScheduleQuestion, Source } from './types'
 
 /** Where the check-in is. Only one phase accepts input at a time. */
 export type Phase =
@@ -7,6 +7,9 @@ export type Phase =
   | 'awaiting_answers'
   | 'planning' // backend reads upcoming calendar, asks the agent for a plan
   | 'reviewing'
+  | 'round_asking' // items marked "Doesn't fit": backend asks the model why
+  | 'round_answering'
+  | 'round_working' // answers sent: backend asks the model for alternative times
   | 'starting'
   | 'started'
   | 'ended' // nothing to plan: no change, not enough data, safety, or an error
@@ -21,8 +24,11 @@ export type Step =
   | { kind: 'user_answer'; id: string; text: string }
   | { kind: 'plan'; id: string }
   | { kind: 'notice'; id: string; notice: NoticeKind; message: string }
+  | { kind: 'schedule_round'; id: string; roundId: string; round: number; questions: ScheduleQuestion[]; source: Source
+      result?: { updated: number; source: Source; preferences: DetectedPreference[] } }
 
-export type ItemStatus = 'pending' | 'accepted' | 'asking' | 'revising' | 'revised'
+// pending -> accepted ("Looks good") or infeasible ("Doesn't fit"). Alternatives start pending again.
+export type ItemStatus = 'pending' | 'accepted' | 'infeasible' | 'asking' | 'revising' | 'revised'
 
 export type ReactiveState = {
   phase: Phase
@@ -30,6 +36,7 @@ export type ReactiveState = {
   sessionId: string | null
   timeline: Step[]
   answers: Record<string, Answer>
+  scheduleAnswers: Record<string, Answer>
   plan: { items: PlanItem[]; status: Record<string, ItemStatus>; problems: Record<string, string>; dropped: number } | null
   followUpAt: string | null
 }
@@ -43,6 +50,7 @@ export const initialState: ReactiveState = {
   sessionId: null,
   timeline: [],
   answers: {},
+  scheduleAnswers: {},
   plan: null,
   followUpAt: null,
 }
@@ -57,6 +65,13 @@ export type Action =
   | { type: 'answer_done'; res: AnswerResponse }
   | { type: 'item'; itemId: string; status: ItemStatus; problem?: string }
   | { type: 'item_revised'; item: PlanItem }
+  | { type: 'round_start' }
+  | { type: 'round_questions'; roundId: string; round: number; questions: ScheduleQuestion[]; source: Source }
+  | { type: 'round_limit'; items: PlanItem[] }
+  | { type: 'schedule_pick'; questionId: string; optionId: string }
+  | { type: 'schedule_free_text'; questionId: string; text: string }
+  | { type: 'round_working' }
+  | { type: 'round_done'; res: ScheduleAlternativesResponse }
   | { type: 'start' }
   | { type: 'started'; followUpAt: string }
   | { type: 'failed'; message: string; backTo: Phase }
@@ -75,6 +90,16 @@ function withPlan(state: ReactiveState, items: PlanItem[], dropped: number): Rea
     plan: { items, dropped, problems: {}, status: Object.fromEntries(items.map(i => [i.id, 'pending' as ItemStatus])) },
     timeline: [...state.timeline, { kind: 'plan', id: uid('plan') }],
   }
+}
+
+/** Swap each item an alternative `replaces` (or with the same id) for the new version. */
+function replaceItems(state: ReactiveState, incoming: PlanItem[], status: ItemStatus): ReactiveState {
+  if (!state.plan) return state
+  const byOld = new Map(incoming.map(item => [item.replaces ?? item.id, item]))
+  const items = state.plan.items.map(item => byOld.get(item.id) ?? item)
+  const statuses = Object.fromEntries(items.map(item => [item.id,
+    incoming.includes(item) ? status : state.plan!.status[item.id] ?? 'pending']))
+  return { ...state, plan: { ...state.plan, items, status: statuses, problems: {} } }
 }
 
 export function reducer(state: ReactiveState, action: Action): ReactiveState {
@@ -143,13 +168,50 @@ export function reducer(state: ReactiveState, action: Action): ReactiveState {
         },
       }
     }
+    case 'round_start':
+      return { ...state, phase: 'round_asking' }
+    case 'round_questions':
+      return {
+        ...state,
+        phase: 'round_answering',
+        scheduleAnswers: {},
+        timeline: [...state.timeline, { kind: 'schedule_round', id: uid('round'), roundId: action.roundId,
+          round: action.round, questions: action.questions, source: action.source }],
+      }
+    case 'round_limit':
+      return { ...replaceItems(state, action.items, 'accepted'), phase: 'reviewing' }
+    case 'schedule_pick':
+      if (state.phase !== 'round_answering') return state
+      return { ...state, scheduleAnswers: { ...state.scheduleAnswers,
+        [action.questionId]: { ...state.scheduleAnswers[action.questionId], question_id: action.questionId, option_id: action.optionId } } }
+    case 'schedule_free_text': {
+      const previous = state.scheduleAnswers[action.questionId]
+      if (state.phase !== 'round_answering' || !previous) return state
+      return { ...state, scheduleAnswers: { ...state.scheduleAnswers, [action.questionId]: { ...previous, free_text: action.text } } }
+    }
+    case 'round_working':
+      return { ...state, phase: 'round_working' }
+    case 'round_done': {
+      if (action.res.status === 'safety') {
+        return { ...state, phase: 'ended', timeline: [...state.timeline, notice('safety', action.res.message)] }
+      }
+      const res = action.res
+      const next = replaceItems(state, res.alternatives, 'pending')
+      return {
+        ...next,
+        phase: 'reviewing',
+        timeline: next.timeline.map(step => step.kind === 'schedule_round' && !step.result
+          ? { ...step, result: { updated: res.alternatives.length, source: res.source, preferences: res.detected_preferences } }
+          : step),
+      }
+    }
     case 'start':
       return { ...state, phase: 'starting' }
     case 'started':
       return { ...state, phase: 'started', followUpAt: action.followUpAt }
     case 'failed': {
       // If starting failed (e.g. the calendar changed), let the student review timed items again.
-      const plan = state.plan && action.backTo === 'reviewing'
+      const plan = state.plan && action.backTo === 'reviewing' && state.phase === 'starting'
         ? {
             ...state.plan,
             status: Object.fromEntries(state.plan.items.map(i => [i.id, i.start ? 'pending' as ItemStatus : state.plan!.status[i.id]])),
@@ -170,7 +232,23 @@ export function canSubmit(state: ReactiveState): boolean {
   })
 }
 
+/** Items not yet marked feasible or not feasible. Continue needs every item marked. */
 export function undecided(state: ReactiveState): number {
   if (!state.plan) return 0
-  return Object.values(state.plan.status).filter(s => s !== 'accepted' && s !== 'revised').length
+  return Object.values(state.plan.status).filter(s => s === 'pending').length
+}
+
+export function infeasible(state: ReactiveState): string[] {
+  if (!state.plan) return []
+  return state.plan.items.filter(item => state.plan!.status[item.id] === 'infeasible').map(item => item.id)
+}
+
+export function canSendSchedule(state: ReactiveState): boolean {
+  const step = [...state.timeline].reverse().find(s => s.kind === 'schedule_round')
+  if (state.phase !== 'round_answering' || step?.kind !== 'schedule_round') return false
+  return step.questions.every(q => {
+    const answer = state.scheduleAnswers[q.id]
+    if (!answer?.option_id) return false
+    return !(answer.option_id === 'other' && q.allow_free_text && q.kind === 'why') || Boolean(answer.free_text?.trim())
+  })
 }

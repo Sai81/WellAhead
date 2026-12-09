@@ -103,3 +103,33 @@ After the outcomes are saved, the check-in asks about each item one at a time (`
 | `GET kept` | | Kept suggestions, newest first, so the next reactive or proactive plan can start from them |
 
 `GET summary` also returns `barriers`, `com_b`, `suggestions_kept` and `suggestions_dismissed`.
+
+### Schedule feedback loop
+
+The plan review is a loop (`backend/app/schedule_feedback.py`, migration 009):
+
+1. The student marks each plan item **Looks good** (feasible) or **Doesn’t fit** (not feasible) and presses **Continue**.
+2. If everything is feasible, Continue starts the plan and the journey ends.
+3. Otherwise, `POST /api/v1/feedback/schedule/questions` with `{"session_id", "item_ids"}` sends the **first schedule feedback prompt** to the shared model. That prompt holds the infeasible items, the times already rejected, the calendar for the rest of the plan window, and saved preferences. The model writes multiple-choice questions asking why.
+4. `POST /api/v1/feedback/schedule/<round_id>/alternatives` with `{"answers": [{"question_id", "option_id", "free_text"?}]}` sends the **second schedule feedback prompt**. It holds the student's feedback, the same items, the calendar, the free gaps and the other plan items. The model proposes one alternative per item. The alternatives replace those items in the stored plan, with new ids `<item>_r<round>`. The student marks them again, and the loop repeats from step 1.
+
+How the questions and alternatives work:
+- **COM-B phrasing.** Every "why" option names one barrier in the first person and carries `com_b`: `capability` (energy, remembering), `opportunity` (time, travel, place, other people) or `motivation` (wanting to, mood). A "why" question must cover all three components and end with `other`. Each alternative carries the `com_b` it addresses and a one-sentence `because`, shown as its rationale.
+- **Checks on the model's output.** Questions are kept only if they are well formed and safe (`unsafe_text`), with at most 2 per item, and every item must have a "why" question. If not, the rules write the whole step. Alternatives must parse as plan items, sit inside a free gap within the plan window, avoid saved "avoid" windows and the other items, and not reuse a rejected time. Any item without a valid alternative gets a rule-based one.
+- **Rules path.** Used when the model is off, fails or returns nothing usable. It asks fixed COM-B questions plus "Which time would suit you better?" and finds a slot from the answers: tired or not feeling it → a shorter version, booked or travel → at least an hour away, place → an indoor version.
+- **Who wrote each step.** `source` in each reply is `model` or `rules`. `written_by` is stored per round.
+- **Ending.** After 3 rounds (`MAX_ROUNDS`), remaining items become "at a time you choose". Free text that mentions feeling unwell returns `status: "safety"`.
+- **Storage.** Rejections are stored in `plan_feedback` with the COM-B component as `reason_id`, so `GET summary` counts barriers. Free text is checked with `detect`, and `detected_preferences` lets the UI offer to save timing preferences.
+- **Old route.** `POST /api/v1/reactive/revise` is still available but the UI no longer calls it.
+
+### Timing preferences
+
+A typed reason in the schedule feedback loop (the "Something else" option) is checked with `POST /api/v1/feedback/preferences/detect` with `{"text"}`. It finds parts of the day (morning, midday or lunch, afternoon, evening or night) and whether each is an `avoid` or a `prefer`: negation such as "don't like" means avoid, and liking words such as "better" or "rather" mean prefer. The round result offers **Save preference**.
+
+| Route | Body | Returns |
+|---|---|---|
+| `GET preferences` | | `{"preferences": [{"window", "stance", "label", "note"}]}` |
+| `POST preferences` | `{"window": "morning" \| "midday" \| "afternoon" \| "evening", "stance": "avoid" \| "prefer", "note"?}` | The saved preference. One stance per window; saving again replaces it (migration 008). |
+| `DELETE preferences/<window>` | | `{"deleted"}` or 404 |
+
+Saved **avoid** windows are removed from the free gaps when a new reactive plan is built, when an item is revised, and when check-in suggestions pick a time (unless that would leave no time at all). `POST /api/v1/reactive/revise` also accepts `"reason_id": "other"` and a one-time `"avoid": [windows]`. A `prefer` the student asks for overrides an avoid. The sidebar on Back on track lists saved preferences, each with a remove button.

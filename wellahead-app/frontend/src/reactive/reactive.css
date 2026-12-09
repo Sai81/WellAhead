@@ -118,3 +118,8 @@
   .topbar-inner { flex-wrap: wrap; padding-block: .5rem; }
   .view-nav { order: 3; flex-basis: 100%; margin-left: -.6rem; }
 }
+.rx-new { font-size: .7rem; font-weight: 600; color: #2f6b3f; background: #e4f1e6; border-radius: 999px; padding: .1rem .45rem; margin-left: .4rem; vertical-align: middle; }
+.rx-comb { margin: .15rem 0 0; color: var(--muted); }
+.rx-item-actions .rx-on { outline: 2px solid #2f6b3f; }
+.rx-item-actions .rx-off { text-decoration: underline; font-weight: 600; }
+.rx-infeasible { border-color: #e2b4a4; background: #fdf6f3; }

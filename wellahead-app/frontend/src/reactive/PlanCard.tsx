@@ -2,31 +2,32 @@ import { itemWhen } from './format'
 import type { ItemStatus, Phase } from './reactiveState'
 import type { PlanItem } from './types'
 
-const REASONS = [
-  { id: 'commute', label: 'That’s my commute' },
-  { id: 'too_tired', label: 'Too tired then' },
-  { id: 'other_plans', label: 'I have other plans' },
-]
+const COM_B_LABEL = { capability: 'capability', opportunity: 'opportunity', motivation: 'motivation' }
 
-export function PlanCard({ items, status, problems, phase, undecided, followUpAt, today, timezone, onAccept, onReject, onReason, onStart }: {
+/**
+ * The plan review: each item is marked feasible ("Looks good") or not ("Doesn't fit"), then
+ * Continue. Anything not feasible goes to the schedule feedback loop; all feasible starts the plan.
+ */
+export function PlanCard({ items, status, phase, undecided, infeasible, followUpAt, today, timezone, onAccept, onReject, onContinue }: {
   items: PlanItem[]
   status: Record<string, ItemStatus>
-  problems: Record<string, string>
   phase: Phase
   undecided: number
+  infeasible: number
   followUpAt: string | null
   today: string
   timezone: string
   onAccept: (id: string) => void
   onReject: (id: string) => void
-  onReason: (id: string, reason: string) => void
-  onStart: () => void
+  onContinue: () => void
 }) {
   const followUp = followUpAt && new Intl.DateTimeFormat(undefined, {
     timeZone: timezone, weekday: 'long', hour: 'numeric', minute: '2-digit',
   }).format(new Date(followUpAt))
+  const reviewing = phase === 'reviewing'
+  const working = phase === 'starting' || phase === 'round_asking'
 
-  return <article className="panel rx-card rx-plan" aria-labelledby="rx-plan">
+  return <article className="panel rx-card rx-plan" aria-labelledby="rx-plan" id="rx-plan-card">
     <div className="section-heading">
       <h2 id="rx-plan"><span className="rx-step">4</span> Your 3-day plan</h2>
       <p className="muted small">Checked against your calendar</p>
@@ -39,34 +40,34 @@ export function PlanCard({ items, status, problems, phase, undecided, followUpAt
           <div className="rx-item-row">
             <div className="rx-when"><strong>{when.day}</strong><span>{when.time}</span></div>
             <div className="rx-what">
-              <h3>{item.title}</h3>
+              <h3>{item.title}{item.replaces && <span className="rx-new"> New time</span>}</h3>
               <p className="muted small">{item.rationale}</p>
+              {item.com_b && <p className="rx-comb small">Barrier addressed: {COM_B_LABEL[item.com_b]}</p>}
               {item.needs_calendar_check && <p className="warning small">Calendar unavailable: check this time yourself.</p>}
             </div>
-            <div className="rx-item-actions">
-              {phase === 'reviewing' && state === 'pending' && <>
-                <button type="button" className="secondary" onClick={() => onAccept(item.id)}>Looks good</button>
-                <button type="button" className="plain" onClick={() => onReject(item.id)}>Doesn’t fit</button>
+            <div className="rx-item-actions" role="group" aria-label={`Does ${item.title} work for you?`}>
+              {reviewing && <>
+                <button type="button" className={state === 'accepted' ? 'secondary rx-on' : 'secondary'}
+                  aria-pressed={state === 'accepted'} onClick={() => onAccept(item.id)}>Looks good</button>
+                <button type="button" className={state === 'infeasible' ? 'plain rx-off' : 'plain'}
+                  aria-pressed={state === 'infeasible'} onClick={() => onReject(item.id)}>Doesn’t fit</button>
               </>}
-              {state === 'accepted' && <span className="rx-ok">Accepted ✓</span>}
-              {state === 'revised' && <span className="rx-ok">Revised ✓</span>}
-              {state === 'revising' && <span className="muted small" role="status">Finding another option…</span>}
+              {!reviewing && state === 'accepted' && <span className="rx-ok">Works ✓</span>}
+              {!reviewing && state === 'infeasible' && <span className="muted small">Doesn’t fit</span>}
             </div>
           </div>
-          {state === 'asking' && <div className="rx-reasons" role="group" aria-label={`Why ${item.title} doesn’t fit`}>
-            <span className="muted small">What’s wrong with this?</span>
-            {REASONS.map(reason => <button key={reason.id} type="button" className="rx-chip rx-small"
-              onClick={() => onReason(item.id, reason.id)}>{reason.label}</button>)}
-            {problems[item.id] && <p className="warning small" role="alert">{problems[item.id]}</p>}
-          </div>}
         </li>
       })}
     </ul>
-    {(phase === 'reviewing' || phase === 'starting') && <div className="rx-start">
-      <button type="button" className="rx-primary" disabled={undecided > 0 || phase === 'starting'} onClick={onStart}>
-        {phase === 'starting' ? 'Starting…' : 'Start 3-day plan'}
+    {(reviewing || working) && <div className="rx-start">
+      <button type="button" className="rx-primary" disabled={undecided > 0 || working} onClick={onContinue}>
+        {phase === 'starting' ? 'Starting…' : phase === 'round_asking' ? 'One moment…' : 'Continue'}
       </button>
-      <span className="muted small">{undecided > 0 ? `Review each item first (${undecided} left).` : 'You can stop or change it any time.'}</span>
+      <span className="muted small">
+        {undecided > 0 ? `Mark each item first (${undecided} left).`
+          : infeasible > 0 ? `Next: a quick question about ${infeasible === 1 ? 'the time that doesn’t fit' : `the ${infeasible} times that don’t fit`}.`
+          : 'Everything works, so Continue starts your 3-day plan.'}
+      </span>
     </div>}
     {phase === 'started' && <p className="rx-started" role="status">
       Plan started. I’ll check in {followUp ?? 'in a few days'} to ask how it went. Nothing is added to your Google Calendar.

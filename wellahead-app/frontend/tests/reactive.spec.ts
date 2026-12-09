@@ -27,14 +27,42 @@ test('a flagged drop leads to a question, then a reviewed plan the student can s
   const plan = page.getByRole('article').filter({ hasText: 'Your 3-day plan' })
   const items = plan.getByRole('listitem')
   await expect(items).toHaveCount(2)
-  const start = plan.getByRole('button', { name: 'Start 3-day plan' })
-  await expect(start).toBeDisabled()
+  const proceed = plan.getByRole('button', { name: 'Continue' })
+  await expect(proceed).toBeDisabled()
 
+  // e) mark each item feasible or not, i) Continue
   await items.nth(0).getByRole('button', { name: 'Looks good' }).click()
   await items.nth(1).getByRole('button', { name: 'Doesn’t fit' }).click()
-  await items.nth(1).getByRole('button', { name: 'I have other plans' }).click()
-  await expect(items.nth(1)).toContainText('Revised ✓')
+  await expect(plan).toContainText('Next: a quick question about the time that doesn’t fit.')
+  await proceed.click()
 
+  // a) b) COM-B questions about why
+  const round = page.getByRole('article').filter({ hasText: 'Why doesn’t this time work?' })
+  await expect(round).toContainText('tricky for the 15-minute walk')
+  const findTimes = round.getByRole('button', { name: 'Find new times' })
+  await expect(findTimes).toBeDisabled()
+  await round.getByRole('button', { name: "I'll be too tired then" }).click()
+  await expect(round).toContainText('Barrier type: capability')
+  await round.getByRole('button', { name: 'Evening' }).click()
+  await findTimes.click()
+
+  // c) d) an alternative replaces the item, then k) loop once more
+  await expect(round).toContainText('A new time is in your plan above.')
+  await expect(items.nth(1)).toContainText('New time')
+  await expect(items.nth(1)).toContainText('Barrier addressed: capability')
+  await expect(items.nth(1)).toContainText('10-minute walk')
+  await items.nth(1).getByRole('button', { name: 'Doesn’t fit' }).click()
+  await proceed.click()
+  const round2 = page.getByRole('article').filter({ hasText: 'Round 2' })
+  await round2.getByRole('button', { name: 'Something else is booked then' }).click()
+  await round2.getByRole('button', { name: 'Any free time' }).click()
+  await round2.getByRole('button', { name: 'Find new times' }).click()
+  await expect(round2).toContainText('A new time is in your plan above.')
+
+  // j) everything feasible: Continue starts the plan
+  await items.nth(1).getByRole('button', { name: 'Looks good' }).click()
+  await expect(plan).toContainText('Everything works, so Continue starts your 3-day plan.')
+  const start = proceed
   await start.click()
   await expect(plan.getByRole('status')).toContainText('Plan started')
 })
@@ -75,7 +103,7 @@ test('after starting a plan the student can check in on how it went', async ({ p
   await expect(items).toHaveCount(2)
   await items.nth(0).getByRole('button', { name: 'Looks good' }).click()
   await items.nth(1).getByRole('button', { name: 'Looks good' }).click()
-  await plan.getByRole('button', { name: 'Start 3-day plan' }).click()
+  await plan.getByRole('button', { name: 'Continue' }).click()
   await expect(plan.getByRole('status')).toContainText('Plan started')
 
   const checkIn = page.getByRole('article').filter({ hasText: 'How did your plan go?' })
@@ -109,4 +137,33 @@ test('after starting a plan the student can check in on how it went', async ({ p
 
   await expect(page.getByRole('status').filter({ hasText: 'Thanks — saved' }))
     .toContainText('You did 1 of 2. 1 idea kept for your next plan.')
+})
+
+test('a typed reason can be saved as a timing preference that shapes plans', async ({ page }) => {
+  await openCheckIn(page)
+  await page.getByText('Testing options').click()
+  await page.getByLabel('Ask clarifying questions').uncheck()
+  await page.getByRole('button', { name: 'Run check-in' }).click()
+
+  const plan = page.getByRole('article').filter({ hasText: 'Your 3-day plan' })
+  const items = plan.getByRole('listitem')
+  await items.nth(0).getByRole('button', { name: 'Doesn’t fit' }).click()
+  await items.nth(1).getByRole('button', { name: 'Looks good' }).click()
+  await plan.getByRole('button', { name: 'Continue' }).click()
+
+  const round = page.getByRole('article').filter({ hasText: 'tricky for the 15-minute walk' })
+  await round.getByRole('button', { name: 'Something else', exact: true }).click()
+  await round.getByLabel('What gets in the way?').fill("I don't like to walk during the afternoon")
+  await round.getByRole('button', { name: 'Any free time' }).click()
+  await round.getByRole('button', { name: 'Find new times' }).click()
+
+  await expect(round).toContainText('Remember this for future plans?')
+  await expect(round).toContainText('Avoid afternoons')
+  await round.getByRole('button', { name: 'Save preference' }).click()
+  await expect(round).toContainText('Saved. New plans will follow it.')
+
+  const saved = page.getByRole('region', { name: 'Your timing preferences' })
+  await expect(saved).toContainText('Avoid afternoons')
+  await saved.getByRole('button', { name: 'Remove Avoid afternoons' }).click()
+  await expect(saved).toHaveCount(0)
 })

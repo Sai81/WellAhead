@@ -15,8 +15,11 @@ export type Comparison = {
   total_days: number
   required_days: number
   daily: { date: string; value: number | null }[] // null = no record, never zero
+  history?: HistoryDay[] // start of Your usual to yesterday, for charts
   evidence_id: string
 }
+
+export type HistoryDay = { date: string; value: number | null; period: 'usual' | 'between' | 'recent' }
 
 export type DayBusy = { date: string; busy: { start: string; end: string }[]; busy_minutes: number }
 

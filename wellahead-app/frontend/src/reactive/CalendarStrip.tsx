@@ -1,12 +1,13 @@
 import { formatDate } from '../api'
 import { formatMinutes, localHours } from './format'
-import type { GroupedCalendar } from './types'
+import { CalendarInsights } from './charts/CalendarInsights'
+import type { Comparison, GroupedCalendar } from './types'
 
 const FIRST_HOUR = 8
 const LAST_HOUR = 22
 
 /** Busy blocks for each past day, 8 AM–10 PM. Shows only that time was booked, not what for. */
-export function CalendarStrip({ calendar }: { calendar: GroupedCalendar }) {
+export function CalendarStrip({ calendar, comparisons = [] }: { calendar: GroupedCalendar; comparisons?: Comparison[] }) {
   const span = LAST_HOUR - FIRST_HOUR
   return <article className="panel rx-card" aria-labelledby="rx-calendar">
     <div className="section-heading">
@@ -33,6 +34,7 @@ export function CalendarStrip({ calendar }: { calendar: GroupedCalendar }) {
             </div>)}
           </div>
           <p className="muted small">Shaded = busy, 8 AM–10 PM. WellAhead sees busy times only, not what they were, so it asks.</p>
+          <CalendarInsights days={calendar.days} comparisons={comparisons} />
         </>}
   </article>
 }

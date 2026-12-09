@@ -28,8 +28,8 @@
 
 /* What changed */
 .rx-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
-@media (max-width: 560px) { .rx-metrics { grid-template-columns: 1fr; } }
-.rx-metric { border: 1px solid var(--border); border-radius: .75rem; padding: .7rem .8rem; display: grid; gap: .2rem; }
+@media (max-width: 560px) { .rx-metrics { grid-template-columns: minmax(0, 1fr); } }
+.rx-metric { min-width: 0; border: 1px solid var(--border); border-radius: .75rem; padding: .7rem .8rem; display: grid; gap: .2rem; }
 .rx-flagged { background: #fff6e8; border-color: #efd2a3; }
 .rx-metric-top { display: flex; justify-content: space-between; font-size: .8rem; color: var(--muted); }
 .rx-flagged .rx-metric-top strong { color: #8a4b0f; }

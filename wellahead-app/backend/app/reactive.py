@@ -441,6 +441,34 @@ def _build_plan(user: str, context: dict, clock: Clock, agent: ReactiveAgent) ->
             "dropped": dropped, "source": _source(context, "plan")}
 
 
+def _add_history(
+    user: str, comparisons: list[dict], reference: dict, clock: Clock, scenario: str
+) -> None:
+    """Give each comparison every day from the start of Your usual to yesterday, for charts.
+
+    `period` says which side of the comparison a day is on: "usual" (the reference window),
+    "recent" (the last n days) or "between" (in neither, when n is under 7). Missing stays null.
+    """
+    start = dt.date.fromisoformat(reference["start_date"])
+    usual_end = dt.date.fromisoformat(reference["end_date"])
+    recent_start = dt.date.fromisoformat(comparisons[0]["daily"][0]["date"])
+    days = read_health(
+        user, DateRange(start_date=start, end_date=clock.today), clock.today, clock.mode, scenario
+    )["days"]
+    for comparison in comparisons:
+        key = "steps" if comparison["metric"] == "steps" else "sleep_minutes"
+        comparison["history"] = [
+            {
+                "date": day["date"],
+                "value": day[key],
+                "period": "usual" if dt.date.fromisoformat(day["date"]) < usual_end
+                else "recent" if dt.date.fromisoformat(day["date"]) >= recent_start
+                else "between",
+            }
+            for day in days
+        ]
+
+
 def diagnose(user: str, body: DiagnoseInput, clock: Clock, agent: ReactiveAgent) -> dict:
     n = body.n_days
     window = DateRange(start_date=clock.today - dt.timedelta(days=n), end_date=clock.today)
@@ -450,6 +478,7 @@ def diagnose(user: str, body: DiagnoseInput, clock: Clock, agent: ReactiveAgent)
     snapshot = read_health(user, window, clock.today, clock.mode, body.health_scenario)
     refs = {item["metric"]: item for item in reference["metrics"]}
     comparisons = [compare_metric(m, snapshot["days"], refs[m], n) for m in ("steps", "sleep")]
+    _add_history(user, comparisons, reference, clock, body.health_scenario)
     result: dict[str, Any] = {
         "window": {"start_date": str(window.start_date), "end_date": str(window.end_date)},
         "reference": {"start_date": reference["start_date"], "end_date": reference["end_date"]},
@@ -483,7 +512,8 @@ def diagnose(user: str, body: DiagnoseInput, clock: Clock, agent: ReactiveAgent)
         "clarify": body.clarify,
         "calendar_scenario": body.calendar_scenario,
         "window": result["window"],
-        "comparisons": comparisons,
+        # The chart history stays out of the agent's context, so prompts are unchanged.
+        "comparisons": [{k: v for k, v in c.items() if k != "history"} for c in comparisons],
         "flagged": [c["metric"] for c in comparisons if c["flagged"]],
         "past_calendar": past,
         "busiest_days": _busiest(past),

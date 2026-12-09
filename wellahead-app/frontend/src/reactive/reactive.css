@@ -9,6 +9,7 @@
 .rx-settings label, .rx-testing label { display: grid; gap: .3rem; font-size: .8rem; font-weight: 660; }
 .rx-days { display: flex; align-items: center; gap: .5rem; font-weight: 500; }
 .rx-days input { width: 4.5rem; }
+.rx-model-note { padding: .55rem .65rem; border-radius: .5rem; background: var(--soft); }
 .rx-testing { display: grid; gap: .6rem; font-size: .86rem; }
 .rx-testing[open] summary { margin-bottom: .55rem; }
 .rx-testing summary { font-weight: 660; }

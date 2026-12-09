@@ -14,8 +14,10 @@ from .browser_session import BrowserSessionStore
 from .calendar import get_calendar_busy
 from .contracts import CalendarRange, DateRange, GoalInput
 from .db import migrate, transaction
+from .llm import DEFAULT_MODEL, ClaudeModel, assistant_info
 from .oauth import TokenVault
 from .provider import ProviderError
+from .reactive_agent import LLMAgent
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -47,6 +49,9 @@ def create_app(overrides: dict | None = None) -> Flask:
         ),
         FRONTEND_ORIGIN=os.getenv("WELLAHEAD_FRONTEND_ORIGIN", "http://localhost:5173"),
         TOKEN_KEY=os.getenv("TOKEN_ENCRYPTION_KEY"),
+        ASSISTANT=os.getenv("WELLAHEAD_ASSISTANT", "rules"),
+        ASSISTANT_MODEL=os.getenv("WELLAHEAD_MODEL", DEFAULT_MODEL),
+        LLM=None,
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         MAX_CONTENT_LENGTH=16 * 1024,
@@ -57,6 +62,8 @@ def create_app(overrides: dict | None = None) -> Flask:
     mode = app.config["MODE"]
     if mode not in {"live", "demo", "test"}:
         raise ValueError("WELLAHEAD_MODE must be demo, live or test.")
+    if app.config["ASSISTANT"] not in {"rules", "model"}:
+        raise ValueError("WELLAHEAD_ASSISTANT must be rules or model.")
     ZoneInfo(app.config["TIMEZONE"])
     app.config["SESSION_COOKIE_NAME"] = f"wellahead_{mode}"
     app.config["SESSION_COOKIE_SECURE"] = urlsplit(app.config["FRONTEND_ORIGIN"]).scheme == "https"
@@ -68,6 +75,11 @@ def create_app(overrides: dict | None = None) -> Flask:
         TokenVault(app.config["TOKEN_KEY"])
     app.config["DATABASE"] = Path(app.config["DATA_DIR"]) / f"{mode}.db"
     migrate(app.config["DATABASE"])
+    # Tests pass a fake LLM. They never build a real one from a developer's .env.
+    if app.config["LLM"] is None and mode != "test" and app.config["ASSISTANT"] == "model":
+        app.config["LLM"] = ClaudeModel(app.config["ASSISTANT_MODEL"])
+    if app.config["LLM"] and not app.config.get("REACTIVE_AGENT"):
+        app.config["REACTIVE_AGENT"] = LLMAgent(app.config["LLM"])
     app.session_interface = BrowserSessionStore()
 
     @app.after_request
@@ -129,6 +141,7 @@ def create_app(overrides: dict | None = None) -> Flask:
             "capabilities": scopes,
             "can_refresh": can_refresh,
             "google_configured": g.mode == "live" and google_connection.oauth_ready(),
+            "assistant": assistant_info(app.config["LLM"]),
         }
 
     @app.post("/api/v1/google/connect")

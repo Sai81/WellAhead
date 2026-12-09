@@ -22,6 +22,15 @@ make e2e
 
 Backend tests simulate Google responses, including rejected OAuth state, a failed health page, and unavailable calendar data. The browser test uses a temporary synthetic database.
 
+## Use a language model (optional)
+
+Check-in questions and plans come from built-in rules by default, so the app, the tests and the demo need no model. To have Claude write them instead:
+
+1. Give the backend Anthropic credentials. Either sign in with `ant auth login` (on macOS, `brew install anthropics/tap/ant`), or create an API key in the Claude Console and set `ANTHROPIC_API_KEY` in `.env`. Both bill a Claude Console organization. Leave the key line commented out when you use the sign-in, because an empty key hides it.
+2. Set `WELLAHEAD_ASSISTANT=model` in `.env` and restart Flask. `WELLAHEAD_MODEL` chooses the model.
+
+A check-in then sends the model the daily step and sleep values, Your usual and goals, busy times, and the student's answers. It does not send a name, email or user ID, and the Back on track page says so before a check-in runs. If the model is unreachable or its reply fails the checks in `reactive.py`, the built-in rules write that step instead, and the stored session records which of the two did. The model client is `backend/app/llm.py`. The tests use a fake model and never call a real one.
+
 ## Connect a Google tester account
 
 1. In the team's Google Cloud project, enable the Google Health and Google Calendar APIs. Use a Web application OAuth client, register `http://localhost:5173/api/v1/google/callback` as an authorized redirect URI, and add the Fitbit-linked Google account as an OAuth test user if the consent screen is in Testing. Keep the port and hostname aligned with the URL you open in the browser. [Google OAuth setup](https://developers.google.com/identity/protocols/oauth2/web-server)

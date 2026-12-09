@@ -12,8 +12,10 @@ test('a loaded week is explained, questioned, then planned around', async ({ pag
 
   const ahead = page.getByRole('article').filter({ hasText: 'The days ahead' })
   await expect(ahead).toContainText('booked on an average day')
-  // The demo's heaviest day is booked 8 AM to 7 PM, so only an hour is left before 8 PM.
-  await expect(ahead.getByRole('img', { name: /Wednesday: 11h 00m booked, 1h 00m open, little room/ })).toBeVisible()
+  // The fixture's heaviest day is booked 8 AM to 7 PM, so only an hour is left before 8 PM. It is
+  // keyed by offset from today, so which weekday it lands on depends on when the suite runs —
+  // match on the figures, never the weekday.
+  await expect(ahead.getByRole('img', { name: /11h 00m booked, 1h 00m open, little room/ })).toBeVisible()
 
   const anticipations = page.getByRole('article').filter({ hasText: 'What could slip' })
   await expect(anticipations.getByRole('group')).toHaveCount(2)
@@ -43,6 +45,8 @@ test('disagreeing with every anticipation plans nothing', async ({ page }) => {
   await openLookAhead(page)
   await page.getByRole('button', { name: 'Look ahead' }).click()
   const anticipations = page.getByRole('article').filter({ hasText: 'What could slip' })
+  // all() resolves immediately, so wait for the card before reading the groups out of it.
+  await expect(anticipations.getByRole('group')).toHaveCount(2)
   for (const group of await anticipations.getByRole('group').all()) {
     await group.getByRole('button', { name: 'That won’t be a problem' }).click()
   }
@@ -55,6 +59,8 @@ test('feeling unwell exits planning instead of producing a plan', async ({ page 
   await openLookAhead(page)
   await page.getByRole('button', { name: 'Look ahead' }).click()
   const anticipations = page.getByRole('article').filter({ hasText: 'What could slip' })
+  // all() resolves immediately, so wait for the card before reading the groups out of it.
+  await expect(anticipations.getByRole('group')).toHaveCount(2)
   for (const group of await anticipations.getByRole('group').all()) {
     await group.getByRole('button', { name: 'I’m not feeling well right now' }).click()
   }

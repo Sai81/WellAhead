@@ -4,9 +4,11 @@ import { CalendarPanel } from './CalendarPanel'
 import { BaselinePanel } from './BaselinePanel'
 import { RecordsPanel } from './RecordsPanel'
 import { ReactiveView } from './reactive/ReactiveView'
+import { ProactiveView } from './proactive/ProactiveView'
 
-type View = 'dashboard' | 'reactive'
-const viewFromHash = (): View => (location.hash === '#back-on-track' ? 'reactive' : 'dashboard')
+type View = 'dashboard' | 'reactive' | 'proactive'
+const VIEWS: Record<string, View> = { '#back-on-track': 'reactive', '#look-ahead': 'proactive' }
+const viewFromHash = (): View => VIEWS[location.hash] ?? 'dashboard'
 
 function healthWindow(session: Session) {
   return { start_date: offsetDate(session.today, -21), end_date: session.today }
@@ -81,6 +83,7 @@ export function App() {
         {session?.connected && <nav className="view-nav" aria-label="Views">
           <a href="#" aria-current={view === 'dashboard' ? 'page' : undefined}>Dashboard</a>
           <a href="#back-on-track" aria-current={view === 'reactive' ? 'page' : undefined}>Back on track</a>
+          <a href="#look-ahead" aria-current={view === 'proactive' ? 'page' : undefined}>Look ahead</a>
         </nav>}
         {session?.mode === 'demo' && <span className="badge">Synthetic demo data</span>}
         {session?.mode === 'live' && session.connected && permissions && <details className="connection">
@@ -110,6 +113,14 @@ export function App() {
           </div>
         </div>
         <ReactiveView session={session} />
+      </> : view === 'proactive' && session?.connected ? <>
+        <div className="dashboard-heading">
+          <div>
+            <h1>Look ahead</h1>
+            <p className="dashboard-date">See which routines your next few days could squeeze, and plan around them.</p>
+          </div>
+        </div>
+        <ProactiveView session={session} />
       </> : <>
         <div className="dashboard-heading">
           <div>

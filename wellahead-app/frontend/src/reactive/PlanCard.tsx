@@ -8,7 +8,7 @@ const REASONS = [
   { id: 'other_plans', label: 'I have other plans' },
 ]
 
-export function PlanCard({ items, status, problems, phase, undecided, followUpAt, today, timezone, onAccept, onReject, onReason, onStart }: {
+export function PlanCard({ items, status, problems, phase, undecided, followUpAt, today, timezone, onAccept, onReject, onReason, onStart, heading = 'Your 3-day plan', step = 4, startLabel = 'Start 3-day plan' }: {
   items: PlanItem[]
   status: Record<string, ItemStatus>
   problems: Record<string, string>
@@ -21,6 +21,11 @@ export function PlanCard({ items, status, problems, phase, undecided, followUpAt
   onReject: (id: string) => void
   onReason: (id: string, reason: string) => void
   onStart: () => void
+  // The proactive screen reuses this card with its own wording. The defaults keep the reactive
+  // check-in exactly as it was.
+  heading?: string
+  step?: number
+  startLabel?: string
 }) {
   const followUp = followUpAt && new Intl.DateTimeFormat(undefined, {
     timeZone: timezone, weekday: 'long', hour: 'numeric', minute: '2-digit',
@@ -28,7 +33,7 @@ export function PlanCard({ items, status, problems, phase, undecided, followUpAt
 
   return <article className="panel rx-card rx-plan" aria-labelledby="rx-plan">
     <div className="section-heading">
-      <h2 id="rx-plan"><span className="rx-step">4</span> Your 3-day plan</h2>
+      <h2 id="rx-plan"><span className="rx-step">{step}</span> {heading}</h2>
       <p className="muted small">Checked against your calendar</p>
     </div>
     <ul className="rx-items">
@@ -64,7 +69,7 @@ export function PlanCard({ items, status, problems, phase, undecided, followUpAt
     </ul>
     {(phase === 'reviewing' || phase === 'starting') && <div className="rx-start">
       <button type="button" className="rx-primary" disabled={undecided > 0 || phase === 'starting'} onClick={onStart}>
-        {phase === 'starting' ? 'Starting…' : 'Start 3-day plan'}
+        {phase === 'starting' ? 'Starting…' : startLabel}
       </button>
       <span className="muted small">{undecided > 0 ? `Review each item first (${undecided} left).` : 'You can stop or change it any time.'}</span>
     </div>}

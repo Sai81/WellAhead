@@ -1,6 +1,6 @@
 import os
 import secrets
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time
 from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -9,13 +9,14 @@ from dotenv import load_dotenv
 from flask import Flask, current_app, g, redirect, request, session
 from pydantic import ValidationError
 
-from . import baselines, fixtures, google_connection, health, reactive_routes
+from . import baselines, fixtures, google_connection, health, proactive_routes, reactive_routes
 from .browser_session import BrowserSessionStore
 from .calendar import get_calendar_busy
 from .contracts import CalendarRange, DateRange, GoalInput
 from .db import migrate, transaction
 from .llm import DEFAULT_MODEL, ClaudeModel, assistant_info
 from .oauth import TokenVault
+from .proactive_agent import LLMProactiveAgent
 from .provider import ProviderError
 from .reactive_agent import LLMAgent
 
@@ -52,6 +53,8 @@ def create_app(overrides: dict | None = None) -> Flask:
         ASSISTANT=os.getenv("WELLAHEAD_ASSISTANT", "rules"),
         ASSISTANT_MODEL=os.getenv("WELLAHEAD_MODEL", DEFAULT_MODEL),
         LLM=None,
+        # Demo mode only: a generated dataset to serve instead of the fixtures (see demo_data.py).
+        DEMO_DATA=os.getenv("WELLAHEAD_DEMO_DATA"),
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         MAX_CONTENT_LENGTH=16 * 1024,
@@ -65,6 +68,18 @@ def create_app(overrides: dict | None = None) -> Flask:
     if app.config["ASSISTANT"] not in {"rules", "model"}:
         raise ValueError("WELLAHEAD_ASSISTANT must be rules or model.")
     ZoneInfo(app.config["TIMEZONE"])
+    anchor = os.getenv("WELLAHEAD_TODAY")
+    if anchor and "CLOCK" not in (overrides or {}):  # a caller's own clock always wins
+        # Demo and test data are written around a particular day, so a demo can be run on the
+        # day the data describes. The clock keeps ticking from there rather than freezing, which
+        # leaves the five-hour session window behaving normally.
+        if mode == "live":
+            raise ValueError("WELLAHEAD_TODAY is for demo and test data, not live mode.")
+        start = datetime.combine(
+            date.fromisoformat(anchor), time(9), ZoneInfo(app.config["TIMEZONE"])
+        )
+        offset = start.astimezone(UTC) - datetime.now(UTC)
+        app.config["CLOCK"] = lambda: datetime.now(UTC) + offset
     app.config["SESSION_COOKIE_NAME"] = f"wellahead_{mode}"
     app.config["SESSION_COOKIE_SECURE"] = urlsplit(app.config["FRONTEND_ORIGIN"]).scheme == "https"
     if not app.secret_key:
@@ -80,6 +95,8 @@ def create_app(overrides: dict | None = None) -> Flask:
         app.config["LLM"] = ClaudeModel(app.config["ASSISTANT_MODEL"])
     if app.config["LLM"] and not app.config.get("REACTIVE_AGENT"):
         app.config["REACTIVE_AGENT"] = LLMAgent(app.config["LLM"])
+    if app.config["LLM"] and not app.config.get("PROACTIVE_AGENT"):
+        app.config["PROACTIVE_AGENT"] = LLMProactiveAgent(app.config["LLM"])
     app.session_interface = BrowserSessionStore()
 
     @app.after_request
@@ -239,4 +256,5 @@ def create_app(overrides: dict | None = None) -> Flask:
         return {"metric": metric, "goal": value}
 
     app.register_blueprint(reactive_routes.blueprint)
+    app.register_blueprint(proactive_routes.blueprint)
     return app

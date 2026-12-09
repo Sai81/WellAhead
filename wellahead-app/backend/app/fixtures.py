@@ -1,6 +1,7 @@
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from . import demo_data
 from .contracts import (
     UNITS,
     BusyInterval,
@@ -11,8 +12,15 @@ from .contracts import (
     HealthDays,
 )
 
+# Scenarios that exist to test a dead end. A generated dataset never overrides these, so the
+# demo panels can still reach the no-history and no-calendar paths.
+EDGE_CASES = {"sparse", "empty", "denied"}
+
 
 def health_days(window: DateRange, today: date, *, scenario: str = "routine") -> HealthDays:
+    data = demo_data.bundle() if scenario not in EDGE_CASES else None
+    if data:
+        return demo_data.health_days(data, window)
     days: list[HealthDay] = []
     for offset in range((window.end_date - window.start_date).days):
         day = window.start_date + timedelta(days=offset)
@@ -45,7 +53,30 @@ def health_days(window: DateRange, today: date, *, scenario: str = "routine") ->
     }
 
 
+# A fortnight of commitments with a recognisable shape, for the proactive look ahead: a long
+# Tuesday, a packed Wednesday that starts early and runs late, a late Thursday evening, then a
+# light run of days. Keyed by days from today so the demo reads the same whenever it is run.
+WEEK_AHEAD: dict[int, tuple[tuple[int, int], ...]] = {
+    0: ((14, 16),),
+    1: ((9, 12), (13, 17)),
+    2: ((8, 12), (12, 15), (15, 19)),
+    3: ((11, 12), (18, 22)),
+    4: ((9, 10),),
+    6: ((10, 12),),
+    7: ((9, 12), (13, 16)),
+    8: ((13, 14),),
+    9: ((9, 11), (14, 18)),
+    11: ((10, 13),),
+    13: ((15, 16),),
+}
+# Scenarios the forward-looking journey offers. `week_ahead` is its default.
+FORWARD_SCENARIOS = ("week_ahead", "busy", "empty", "denied")
+
+
 def calendar_busy(window: CalendarRange, today: date, *, scenario: str = "busy") -> CalendarBusy:
+    data = demo_data.bundle() if scenario not in EDGE_CASES else None
+    if data:
+        return demo_data.calendar_busy(data, window)
     timezone = ZoneInfo(window.timezone)
     tomorrow = today + timedelta(days=1)
     yesterday = today - timedelta(days=1)
@@ -60,6 +91,18 @@ def calendar_busy(window: CalendarRange, today: date, *, scenario: str = "busy")
                             "end": datetime.combine(day, time(end), timezone).isoformat(),
                         }
                     )
+    elif scenario == "week_ahead":
+        for offset, blocks in WEEK_AHEAD.items():
+            day = today + timedelta(days=offset)
+            if not window.start_date <= day < window.end_date:
+                continue
+            for start, end in blocks:
+                busy.append(
+                    {
+                        "start": datetime.combine(day, time(start), timezone).isoformat(),
+                        "end": datetime.combine(day, time(end), timezone).isoformat(),
+                    }
+                )
     return {
         "mode": "demo",
         "start_date": window.start_date.isoformat(),

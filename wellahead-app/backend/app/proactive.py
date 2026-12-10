@@ -235,6 +235,9 @@ def baseline_rows(reference: dict) -> list[dict[str, Any]]:
             "unit": item["unit"],
             "usual": item["usual"],
             "goal": item["goal"],
+            # What the student is measured against: their goal when they set one, else their usual.
+            "baseline": item["goal"] if item["goal"] is not None else item["usual"],
+            "basis": "goal" if item["goal"] is not None else "usual",
             "usable_days": item["usable_days"],
             "required_days": item["required_days"],
             "source_status": item["source_status"],
@@ -366,7 +369,7 @@ def look_ahead(user: str, body: LookAheadInput, clock: Clock, agent: ProactiveAg
         "baselines": rows,
     }
 
-    usable = {row["metric"] for row in rows if row["usual"] is not None}
+    usable = {row["metric"] for row in rows if row["baseline"] is not None}
     if not usable:
         return result | {"status": "insufficient_baselines", "message": NO_BASELINE_MESSAGE}
 

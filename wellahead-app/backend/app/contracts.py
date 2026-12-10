@@ -103,4 +103,5 @@ class CalendarRange(DateRange):
 
 class GoalInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    value: int = Field(strict=True, ge=0, le=100_000)
+    # At least 1: the journeys divide by the goal, so 0 would make every change undefined.
+    value: int = Field(strict=True, ge=1, le=100_000)

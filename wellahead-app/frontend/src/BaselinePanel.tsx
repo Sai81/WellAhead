@@ -11,9 +11,9 @@ const UNIT_NOUN: Record<Metric, string> = { steps: 'days', sleep: 'nights' }
 /** How far past the goal the meter can run, so beating a goal still reads as beating it. */
 const OVERSHOOT = 1.15
 
-function Meter({ item }: { item: RoutineMetric }) {
-  if (item.usual === null || !item.goal) return null
-  const ratio = Math.min(OVERSHOOT, item.usual / item.goal)
+function Meter({ item, goal }: { item: RoutineMetric; goal: number | null }) {
+  if (item.usual === null || !goal) return null
+  const ratio = Math.min(OVERSHOOT, item.usual / goal)
   return <div className="meter" aria-hidden="true">
     <div className={`meter-fill meter-fill--${item.metric}`} style={{ width: `${(ratio / OVERSHOOT) * 100}%` }} />
     <div className="meter-goal" style={{ left: `${(1 / OVERSHOOT) * 100}%` }} />
@@ -38,7 +38,9 @@ function Baseline({ item, session }: { item: RoutineMetric; session: Session }) 
       )
       setValue(saved.goal?.toString() ?? '')
       setSavedGoal(saved.goal)
-      setStatus(saved.goal === null ? 'Goal reset.' : 'Goal saved.')
+      setStatus(saved.goal === null
+        ? 'Goal reset. Check-ins use your usual again.'
+        : 'Goal saved. Check-ins now compare with it.')
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'Could not save your goal.')
     } finally { setPending(false) }
@@ -64,15 +66,16 @@ function Baseline({ item, session }: { item: RoutineMetric; session: Session }) 
             </output>
             <span className="muted small">usual</span>
             <span className="baseline-goal muted small">
-              {item.goal ? `goal ${formatMetric(item.goal, item.unit)}` : 'no goal set'}
+              {/* savedGoal, not item.goal: item is what the page loaded with, before any save. */}
+              {savedGoal ? `goal ${formatMetric(savedGoal, item.unit)}` : 'no goal set'}
             </span>
           </>}
     </div>
-    <Meter item={item} />
+    <Meter item={item} goal={savedGoal} />
     {item.source_status === 'unavailable' && <p className="warning small">Last refresh failed.</p>}
     <form className="goal-form" onSubmit={submit}>
       <label>Goal ({item.unit})
-        <input type="number" step={1} min={item.metric === 'sleep' ? 1 : 0}
+        <input type="number" step={1} min={1}
           max={item.metric === 'sleep' ? 1440 : 100000} value={value}
           onChange={event => setValue(event.target.value)} placeholder="Set a goal" required disabled={pending} />
       </label>
@@ -113,7 +116,8 @@ export function BaselinePanel({ session, healthRevision }: { session: Session; h
       <div>
         <h2 id="baselines-title">Baselines and goals</h2>
         <p className="muted small">
-          Your usual is the average of the last {days} recorded days. The goal is yours to set.
+          Your usual is the average of the last {days} recorded days. The goal is yours to set;
+          when you set one, Back on track and Look ahead compare with it instead.
         </p>
       </div>
       <div className="window-toggle" role="group" aria-label="Reference window">

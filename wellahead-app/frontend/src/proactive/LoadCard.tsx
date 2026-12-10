@@ -56,7 +56,7 @@ export function LoadCard({ window, load, signals, calendar, baselines }: {
   const span = LAST_HOUR - FIRST_HOUR
   const blocks = new Map((calendar.days ?? []).map(day => [day.date, day.busy] as const))
   const average = signals.average_busy_minutes
-  const known = baselines.filter(item => item.usual !== null)
+  const known = baselines.filter(item => item.baseline !== null)
   const present = CATEGORIES.filter(category =>
     (calendar.days ?? []).some(day => day.busy.some(block => block.category === category.id)))
   const named = hovered?.block.title
@@ -128,10 +128,10 @@ export function LoadCard({ window, load, signals, calendar, baselines }: {
           </div>
 
           {known.length > 0 && <p className="muted small">
-            Measured against your usual {known.map(item =>
-              `${item.unit === 'minutes'
-                ? formatMinutes(item.usual as number)
-                : Math.round(item.usual as number).toLocaleString()} ${LABELS[item.metric]}`
+            Measured against {known.map(item =>
+              `your ${item.basis} ${item.unit === 'minutes'
+                ? formatMinutes(item.baseline as number)
+                : Math.round(item.baseline as number).toLocaleString()} ${LABELS[item.metric]}`
             ).join(' and ')}.
           </p>}
           <p className="muted small">

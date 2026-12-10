@@ -31,7 +31,8 @@ from .google_connection import database
 MIN_DAYS, MAX_DAYS = 3, 7
 PLAN_DAYS = 3
 MIN_RECENT_COVERAGE = 0.5
-# Relative change from "Your usual" that counts as a disruption. Tune with the team.
+# Relative change from the baseline (the goal if set, else "Your usual") that counts as a
+# disruption. Tune with the team.
 THRESHOLDS: dict[Metric, float] = {"steps": 0.20, "sleep": 0.10}
 ACTIVE_HOURS = (8, 20)
 MIN_GAP_MINUTES = 30
@@ -273,22 +274,27 @@ def compare_metric(metric: Metric, days: list[dict], reference: dict, n_days: in
     key = "steps" if metric == "steps" else "sleep_minutes"
     values = [day[key] for day in days]
     usable = [value for value in values if value is not None]  # missing is never zero
-    usual = reference["usual"]
+    usual, goal = reference["usual"], reference["goal"]
+    # A goal the student set on the dashboard is what they want to be measured against;
+    # without one, it's their own average.
+    baseline, basis = (goal, "goal") if goal is not None else (usual, "usual")
     needed = max(2, math.ceil(n_days * MIN_RECENT_COVERAGE))
     recent = round(mean(usable)) if usable else None
-    if usual is None:
+    if baseline is None:
         status = "no_usual"
     elif len(usable) < needed:
         status = "too_few_days"
     else:
         status = "compared"
-    change = round((recent - usual) / usual, 3) if status == "compared" and usual else None
+    change = round((recent - baseline) / baseline, 3) if status == "compared" and baseline else None
     return {
         "metric": metric,
         "unit": reference["unit"],
         "recent": recent,
         "usual": usual,
-        "goal": reference["goal"],
+        "goal": goal,
+        "baseline": baseline,
+        "basis": basis,
         "change": change,
         "direction": None if change is None else ("lower" if change < 0 else "higher"),
         "flagged": change is not None and abs(change) >= THRESHOLDS[metric],
@@ -474,7 +480,8 @@ def diagnose(user: str, body: DiagnoseInput, clock: Clock, agent: ReactiveAgent)
     if not any(c["flagged"] for c in comparisons):
         return result | {
             "status": "no_change",
-            "message": "Your sleep and steps are close to your usual. Nothing to change right now.",
+            "message": "Your sleep and steps are on track with your baselines. "
+                       "Nothing to change right now.",
         }
 
     past = busy_by_day(

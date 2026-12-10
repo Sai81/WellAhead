@@ -2,7 +2,7 @@ import json
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 
-import httpx
+import httpx2
 import pytest
 from conftest import csrf_headers
 
@@ -187,7 +187,7 @@ def test_built_in_wording_passes_the_safety_screen(direction):
 
 
 def message(*content, stop_reason="end_turn"):
-    return httpx.Response(200, json={
+    return httpx2.Response(200, json={
         "id": "msg_1", "type": "message", "role": "assistant", "model": llm.DEFAULT_MODEL,
         "content": list(content), "stop_reason": stop_reason, "stop_sequence": None,
         "usage": {"input_tokens": 1, "output_tokens": 1},
@@ -202,13 +202,13 @@ THINKING = {"type": "thinking", "thinking": "", "signature": "fictional"}
 
 
 def api_error(status, kind):
-    return httpx.Response(status, json={"type": "error", "error": {"type": kind, "message": "x"}})
+    return httpx2.Response(status, json={"type": "error", "error": {"type": kind, "message": "x"}})
 
 
 @pytest.fixture
 def claude(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "fictional-test-key")
-    return lambda handler: llm.ClaudeModel(transport=httpx.MockTransport(handler))
+    return lambda handler: llm.ClaudeModel(transport=httpx2.MockTransport(handler))
 
 
 def test_claude_is_asked_for_json_and_the_reply_is_parsed(claude):
@@ -227,7 +227,7 @@ def test_claude_is_asked_for_json_and_the_reply_is_parsed(claude):
 
 
 def unreachable(request):
-    raise httpx.ConnectError("no route", request=request)
+    raise httpx2.ConnectError("no route", request=request)
 
 
 @pytest.mark.parametrize(

@@ -7,7 +7,9 @@ export type Comparison = {
   recent: number | null
   usual: number | null
   goal: number | null
-  change: number | null // -0.37 = 37% below usual
+  baseline: number | null // what recent is compared with: the goal if set, else usual
+  basis: 'goal' | 'usual'
+  change: number | null // -0.37 = 37% below the baseline
   direction: 'lower' | 'higher' | null
   flagged: boolean
   status: 'compared' | 'no_usual' | 'too_few_days'

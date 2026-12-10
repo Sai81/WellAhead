@@ -1,6 +1,6 @@
 # WellAhead Flask and React foundation
 
-The shared app reads daily steps and main sleep from Google Health, reads busy periods from the primary Google Calendar, and stores each user's personal goals in SQLite. The dashboard shows recent records, a reference value called **Your usual**, separate editable goals, and calendar availability. The reactive and proactive journeys will build on these [integration contracts](docs/integration-contracts.md).
+The shared app reads daily steps and main sleep from Google Health, reads busy periods from the primary Google Calendar, and stores each user's personal goals in SQLite. The dashboard shows recent records, a reference value called **Your usual**, editable goals that both journeys compare against when set, and calendar availability. The reactive and proactive journeys will build on these [integration contracts](docs/integration-contracts.md).
 
 ## Run locally
 

@@ -30,9 +30,9 @@ Use `GET /api/v1/calendar/busy` with the requested dates and an IANA `timezone`,
 
 ## Personal reference and goals
 
-`GET /api/v1/baselines` returns the reference dates and one item per metric with `usual`, `goal`, `usable_days`, `required_days`, `source_status`, and `last_success_at`. **Your usual** is the median of the 14-day reference window preceding the most recent seven completed days. It is `null` when the window has fewer than 10 usable days for the metric. The reference window is fixed. A journey comparing more than seven days should account for possible overlap with that window.
+`GET /api/v1/baselines` returns the reference dates and one item per metric with `usual`, `goal`, `usable_days`, `required_days`, `source_status`, and `last_success_at`. **Your usual** is the average of the reference window preceding the most recent seven completed days. The window is 14 days by default; the dashboard can also ask for 7 with `?days=7`, but the journeys always use 14. It is `null` when the window has fewer than `required_days` usable days for the metric (10 of 14, 5 of 7). A journey comparing more than seven days should account for possible overlap with that window.
 
-`PUT /api/v1/goals/{metric}` saves a JSON body such as `{"value": 7000}`. `DELETE` resets the goal to unset. Supported metrics are `steps` and `sleep`, with sleep expressed in minutes. A goal is a user preference. The workflow compares recorded changes with the derived reference and uses goals when discussing plans.
+`PUT /api/v1/goals/{metric}` saves a JSON body such as `{"value": 7000}`. `DELETE` resets the goal to unset. Supported metrics are `steps` and `sleep`, with sleep expressed in minutes, and a goal must be at least 1. `usual` itself never changes when a goal is saved. Both journeys measure against the goal when one is set and against Your usual otherwise: each reactive comparison and each proactive baseline row carries `baseline` (the number used) and `basis` (`"goal"` or `"usual"`).
 
 ## Team handoff
 

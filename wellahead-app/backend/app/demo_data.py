@@ -21,7 +21,15 @@ from zoneinfo import ZoneInfo
 
 from flask import current_app, has_app_context
 
-from .contracts import UNITS, CalendarBusy, CalendarRange, DateRange, HealthDay, HealthDays
+from .contracts import (
+    CONTEXT_METRICS,
+    UNITS,
+    CalendarBusy,
+    CalendarRange,
+    DateRange,
+    HealthDay,
+    HealthDays,
+)
 
 # Flask is started from backend/, but a path in .env reads naturally from wellahead-app/, so a
 # relative WELLAHEAD_DEMO_DATA is resolved from there rather than the working directory.
@@ -54,6 +62,7 @@ def bundle() -> dict | None:
 def health_days(data: dict, window: DateRange) -> HealthDays:
     """The window's days, with nulls for any date the dataset does not cover."""
     known = {day["date"]: day for day in data["health_days"]["days"]}
+    present = {m for m in CONTEXT_METRICS if any(m in day for day in known.values())}
     days: list[HealthDay] = []
     day = window.start_date
     while day < window.end_date:
@@ -63,6 +72,8 @@ def health_days(data: dict, window: DateRange) -> HealthDays:
                 "date": day.isoformat(),
                 "steps": found["steps"] if found else None,
                 "sleep_minutes": found["sleep_minutes"] if found else None,
+                # Context measures, when the dataset has them (older bundles don't).
+                **{m: (found or {}).get(m) for m in CONTEXT_METRICS if m in present},
             }
         )
         day += dt.timedelta(days=1)
@@ -85,6 +96,16 @@ def health_days(data: dict, window: DateRange) -> HealthDays:
                 "last_success_at": None,
                 "error_code": None,
             },
+        },
+        "context_streams": {
+            metric: {
+                "status": "ready",
+                "usable_days": sum(d.get(metric) is not None for d in days),
+                "last_success_at": None,
+                "error_code": None,
+            }
+            for metric in CONTEXT_METRICS
+            if metric in present
         },
     }
 

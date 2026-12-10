@@ -75,3 +75,18 @@
 .cx-row { display: grid; grid-template-columns: 5.2rem minmax(0, 1fr); align-items: center; gap: .4rem; }
 .cx-row-label { font-size: .75rem; color: var(--muted); line-height: 1.25; }
 .cx-row-label strong { display: block; color: var(--ink); font-size: .8rem; }
+
+/* Also from your Fitbit: context measures */
+.cx-context { display: grid; gap: .6rem; padding-top: .75rem; border-top: 1px solid var(--border); }
+.cx-context h3 { font-size: .9rem; }
+.cx-context-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+@media (max-width: 560px) { .cx-context-grid { grid-template-columns: minmax(0, 1fr); } }
+.cx-context-tile { min-width: 0; border: 1px solid var(--border); border-radius: .75rem; padding: .6rem .75rem; display: grid; gap: .2rem; }
+.cx-context-value { font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cx-context-value span { font-size: .78rem; font-weight: 500; color: var(--muted); }
+.cx-context-chart { position: relative; }
+.cx-context-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.cx-recent-band { fill: #e8f2ec; }
+.cx-context-usual { stroke: var(--ink); stroke-width: 1.5; }
+.cx-context-line { fill: none; stroke: #2b7a5d; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.cx-context-dot { fill: #2b7a5d; }

@@ -1,18 +1,37 @@
 from collections.abc import Callable
 from datetime import date, timedelta
 
-from .contracts import UNITS, DateRange, HealthDays, HealthStatus, HealthStream, Metric
+from .contracts import (
+    UNITS,
+    DateRange,
+    HealthDays,
+    HealthStatus,
+    HealthStream,
+    Metric,
+)
 from .db import transaction
 from .google_connection import clock, database, google_client
-from .google_health import get_main_sleep, get_steps, verify_link
+from .google_health import get_active_zone_minutes, get_sleep, get_steps, verify_link
 from .provider import ACTIVITY_SCOPE, SLEEP_SCOPE, GoogleClient, ProviderError, scopes_of
 
-HEALTH_STREAMS: dict[
-    Metric, tuple[str, Callable[[GoogleClient, DateRange], dict[str, int | None]]]
-] = {
-    "steps": (ACTIVITY_SCOPE, get_steps),
-    "sleep": (SLEEP_SCOPE, get_main_sleep),
-}
+HEALTH_STREAMS: dict[Metric, str] = {"steps": ACTIVITY_SCOPE, "sleep": SLEEP_SCOPE}
+
+# Each request and the measures it fills. One sleep request gives minutes asleep, bedtime and
+# wake time together. Every measure is stored and reported separately, so a failure in a
+# context measure never blocks steps or sleep.
+FETCHES: tuple[
+    tuple[str, tuple[str, ...], Callable[[GoogleClient, DateRange], dict[str, dict]]], ...
+] = (
+    (ACTIVITY_SCOPE, ("steps",), lambda client, window: {"steps": get_steps(client, window)}),
+    (SLEEP_SCOPE, ("sleep", "bedtime", "wake_time"), get_sleep),
+    (
+        ACTIVITY_SCOPE,
+        ("active_zone_minutes",),
+        lambda client, window: {"active_zone_minutes": get_active_zone_minutes(client, window)},
+    ),
+)
+# Context measures read from Google. Resting heart rate needs a scope the app doesn't request.
+LIVE_CONTEXT = ("bedtime", "wake_time", "active_zone_minutes")
 
 
 def date_keys(window: DateRange) -> list[str]:
@@ -35,11 +54,12 @@ def get_health_days(user: str, start_date: date, end_date: date) -> HealthDays:
             (user, str(window.end_date), str(window.start_date)),
         ).fetchall()
     attempts_by_metric = {row["metric"]: row for row in attempts}
-    by_metric = {metric: {} for metric in HEALTH_STREAMS}
+    by_metric: dict[str, dict] = {metric: {} for metric in (*HEALTH_STREAMS, *LIVE_CONTEXT)}
     for row in rows:
-        by_metric[row["metric"]][row["day"]] = row
-    streams: dict[Metric, HealthStream] = {}
-    for metric, series in by_metric.items():
+        by_metric.setdefault(row["metric"], {})[row["day"]] = row
+
+    def stream(metric: str) -> HealthStream:
+        series = by_metric[metric]
         attempt = attempts_by_metric.get(metric)
         error = attempt["error_code"] if attempt else None
         status: HealthStatus = "not_fetched"
@@ -49,7 +69,7 @@ def get_health_days(user: str, start_date: date, end_date: date) -> HealthDays:
             status = "ready"
         elif series:
             status = "partial"
-        streams[metric] = {
+        return {
             "status": status,
             "error_code": error,
             "usable_days": sum(row["value"] is not None for row in series.values()),
@@ -66,10 +86,16 @@ def get_health_days(user: str, start_date: date, end_date: date) -> HealthDays:
         "end_date": str(window.end_date),
         "units": UNITS,
         "days": [
-            {"date": date, "steps": value("steps", date), "sleep_minutes": value("sleep", date)}
+            {
+                "date": date,
+                "steps": value("steps", date),
+                "sleep_minutes": value("sleep", date),
+                **{metric: value(metric, date) for metric in LIVE_CONTEXT},
+            }
             for date in keys
         ],
-        "streams": streams,
+        "streams": {metric: stream(metric) for metric in HEALTH_STREAMS},
+        "context_streams": {metric: stream(metric) for metric in LIVE_CONTEXT},
     }
 
 
@@ -79,21 +105,22 @@ def refresh_health(user: str, window: DateRange) -> HealthDays:
     with google_client(user, health_only=True) as (client, generation):
         scopes = scopes_of(client.token)
         link_error = None
-        if any(scope in scopes for scope, _ in HEALTH_STREAMS.values()):
+        if any(scope in scopes for scope in HEALTH_STREAMS.values()):
             try:
                 verify_link(client)
             except ProviderError as error:
                 link_error = error.code.lower()
-        for metric, (scope, fetch) in HEALTH_STREAMS.items():
+        for scope, metrics, fetch in FETCHES:
             if scope not in scopes:
-                streams[metric] = (None, "missing_scope")
+                streams.update({metric: (None, "missing_scope") for metric in metrics})
             elif link_error:
-                streams[metric] = (None, link_error)
+                streams.update({metric: (None, link_error) for metric in metrics})
             else:
                 try:
-                    streams[metric] = (fetch(client, window), None)
+                    found = fetch(client, window)
+                    streams.update({metric: (found[metric], None) for metric in metrics})
                 except ProviderError as error:
-                    streams[metric] = (None, error.code.lower())
+                    streams.update({metric: (None, error.code.lower()) for metric in metrics})
 
     keys = date_keys(window)
     with transaction(database(), write=True) as db:

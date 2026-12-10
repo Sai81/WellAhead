@@ -165,7 +165,15 @@ def test_refresh_is_atomic_per_stream_and_retains_zeroes_and_last_good_sleep(
     headers = csrf_headers(browser)
     refresh = "/api/v1/health/refresh"
     first = browser.post(refresh, json=RANGE, headers=headers).json
-    assert first["days"][0] == {"date": "2026-11-27", "steps": 0, "sleep_minutes": 420}
+    # Bedtime and wake time come from the same sleep session: 11 PM and 7 AM.
+    assert first["days"][0] == {
+        "date": "2026-11-27", "steps": 0, "sleep_minutes": 420,
+        "bedtime": 1380, "wake_time": 420, "active_zone_minutes": None,
+    }
+    # This mock answers every daily roll-up with steps, so Active Zone Minutes fails on its own
+    # while steps and sleep still save.
+    assert first["context_streams"]["active_zone_minutes"]["error_code"] == "invalid_provider_data"
+    assert first["streams"]["steps"]["error_code"] is None
     assert first["days"][1]["steps"] is None
     assert first["streams"]["steps"]["usable_days"] == 1
     clock[0] += timedelta(minutes=5)
@@ -184,3 +192,36 @@ def test_refresh_is_atomic_per_stream_and_retains_zeroes_and_last_good_sleep(
     assert browser.get("/api/v1/session").json["capabilities"]["calendar"] is calendar_granted
     assert browser.get("/api/v1/health/days", query_string=RANGE).json == second
     assert app.test_client().get("/api/v1/health/days", query_string=RANGE).status_code == 401
+
+
+def test_context_measures_parse_bedtime_wake_and_active_zone_minutes():
+    from datetime import date
+
+    from app.contracts import DateRange
+    from app.google_health import get_active_zone_minutes, get_sleep
+
+    window = DateRange(start_date=date(2026, 11, 27), end_date=date(2026, 11, 29))
+
+    class Fake:
+        token = None
+
+        def request(self, method, url, **kwargs):
+            if url.endswith("dailyRollUp"):
+                return {"rollupDataPoints": [
+                    {"civilStartTime": {"date": {"year": 2026, "month": 11, "day": 27}},
+                     "activeZoneMinutes": {"sumInFatBurnHeartZone": "12",
+                                           "sumInCardioHeartZone": "20"}},
+                ]}
+            # A night that ends after midnight local time, in New York (UTC-5).
+            return {"dataPoints": [{"sleep": {
+                "interval": {"startTime": "2026-11-28T06:10:00Z", "endTime": "2026-11-28T13:30:00Z",
+                             "startUtcOffset": "-18000s", "endUtcOffset": "-18000s"},
+                "metadata": {"processed": True, "mainSleep": True},
+                "summary": {"minutesAsleep": 410},
+            }}]}
+
+    assert get_active_zone_minutes(Fake(), window) == {"2026-11-27": 32}
+    timing = get_sleep(Fake(), window)
+    assert timing["sleep"] == {"2026-11-28": 410}
+    assert timing["bedtime"] == {"2026-11-28": 1510}  # 1:10 AM
+    assert timing["wake_time"] == {"2026-11-28": 510}  # 8:30 AM

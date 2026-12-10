@@ -110,9 +110,12 @@ def test_only_the_stated_data_reaches_the_model(browser_with):
     first, second = (data_in(prompt) for prompt in model.prompts)
     # The privacy notice in the app lists exactly this. Change them together.
     assert set(first) == {"today", "timezone", "n_days", "window", "comparisons", "flagged",
-                          "past_calendar", "busiest_days", "evening_busy_days"}
+                          "past_calendar", "busiest_days", "evening_busy_days",
+                          "context_measures"}
     assert set(second) == {"today", "timezone", "comparisons", "flagged", "answers",
-                           "plan_window", "upcoming_calendar", "free_gaps"}
+                           "plan_window", "upcoming_calendar", "free_gaps", "context_measures"}
+    # Context measures go as averages, never day by day.
+    assert all("history" not in m and "daily" not in m for m in first["context_measures"])
     assert not any(user_id in prompt for prompt in model.prompts)
 
 

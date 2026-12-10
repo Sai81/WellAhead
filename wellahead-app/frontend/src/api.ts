@@ -35,6 +35,8 @@ export type Session = {
   capabilities: Record<Metric | 'calendar', boolean>
   // 'model' means check-ins send data to the named language model; 'rules' means nothing leaves the app.
   assistant: { mode: 'model' | 'rules'; provider: string | null; model: string | null }
+  /** Demo only: the disruption scenario this browser picked, or null for the default data. */
+  demo_scenario?: string | null
 }
 
 export type HealthDays = {

@@ -330,6 +330,9 @@ def build_health(shift: dt.timedelta) -> list[dict]:
                 # spec's fuller metric list wants them; nothing in the code looks at them yet.
                 "resting_hr": resting_hr(steps, sleep),
                 "calories_out": calories_out(steps),
+                "bedtime": bedtime(sleep),
+                "wake_time": wake_time(sleep),
+                "active_zone_minutes": active_zone_minutes(steps),
                 "note": health_note(day),
             }
         )
@@ -346,6 +349,29 @@ def resting_hr(steps: int | None, sleep: int | None) -> int | None:
     if steps is not None and steps < 3_500:
         rate += 3  # ill, or stuck at a desk all day
     return min(rate, 74)  # keep it inside a plausible range for a fit 20-year-old
+
+
+def bedtime(sleep: int | None) -> int | None:
+    """Minutes after midnight of the evening before waking (11:30 PM = 1410, 1:00 AM = 1500).
+
+    Lost sleep mostly comes off the start of the night (classes fix the alarm), so a short night
+    means a late bedtime and a long one an early night.
+    """
+    if sleep is None:
+        return None
+    shift = (450 - sleep) * 0.8 if sleep < 450 else (450 - sleep) * 0.5
+    return int(round((1410 + shift) / 5) * 5)
+
+
+def wake_time(sleep: int | None) -> int | None:
+    """Minutes after midnight of the wake date: asleep for `sleep`, plus ~20 minutes awake."""
+    start = bedtime(sleep)
+    return None if start is None or sleep is None else start + sleep + 20 - 1440
+
+
+def active_zone_minutes(steps: int | None) -> int | None:
+    """Heart-rate-zone minutes track the brisk part of the day's walking."""
+    return None if steps is None else max(0, (steps - 3_000) // 220)
 
 
 def calories_out(steps: int | None) -> int | None:
@@ -516,7 +542,16 @@ def busy_payload(rows: list[dict], start: dt.date, end: dt.date, shift: dt.timed
 def health_payload(rows: list[dict], shift: dt.timedelta) -> dict:
     """The shape app/contracts.py calls HealthDays. end_date is exclusive, as the API returns it."""
     days = [
-        {"date": r["date"].isoformat(), "steps": r["steps"], "sleep_minutes": r["sleep_minutes"]}
+        {
+            "date": r["date"].isoformat(),
+            "steps": r["steps"],
+            "sleep_minutes": r["sleep_minutes"],
+            # Context measures: charted and shown to the agent, never used to flag a change.
+            "bedtime": r["bedtime"],
+            "wake_time": r["wake_time"],
+            "active_zone_minutes": r["active_zone_minutes"],
+            "resting_hr": r["resting_hr"],
+        }
         for r in rows
     ]
     return {

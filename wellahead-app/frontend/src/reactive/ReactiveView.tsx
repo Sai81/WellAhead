@@ -20,8 +20,8 @@ const LOADING = {
   planning: 'Checking your calendar for the next 3 days…',
 }
 
-export function ReactiveView({ session }: { session: Session }) {
-  const flow = useReactiveFlow(session)
+export function ReactiveView({ session, referenceDays = 14 }: { session: Session; referenceDays?: 7 | 14 }) {
+  const flow = useReactiveFlow(session, referenceDays)
   const { state } = flow
   const busy = ['diagnosing', 'planning', 'starting'].includes(state.phase)
   const loading = state.phase === 'diagnosing' || state.phase === 'planning' ? LOADING[state.phase] : null
@@ -36,9 +36,10 @@ export function ReactiveView({ session }: { session: Session }) {
       <section className="panel rx-settings" aria-labelledby="rx-checkin">
         <h2 id="rx-checkin">Routine check-in</h2>
         <p className="muted small">Compares your recent steps and sleep with Your usual, then asks what changed before suggesting anything.</p>
+        <p className="muted small rx-usual">Your usual: the average of {referenceDays} days, as on the <a href="#">dashboard</a>.</p>
         {session.assistant.mode === 'model' && <p className="rx-model-note small" role="note">
           Questions and suggestions are written with an AI model ({session.assistant.model} by {session.assistant.provider}).
-          Running a check-in sends it your daily step and sleep totals, Your usual and goals, the times your calendar shows you as busy, and your answers.
+          Running a check-in sends it your daily step and sleep totals, Your usual and goals, your average bedtime, wake time, Active Zone Minutes and resting heart rate against your usual, the times your calendar shows you as busy, and your answers.
           Your name, email and calendar event details are not included. If the model is unavailable, WellAhead uses its built-in rules instead.
         </p>}
         <label>Look back over
@@ -85,9 +86,9 @@ export function ReactiveView({ session }: { session: Session }) {
       {state.timeline.map(step => {
         switch (step.kind) {
           case 'comparison':
-            return <ComparisonCard key={step.id} window={step.window} comparisons={step.comparisons} />
+            return <ComparisonCard key={step.id} window={step.window} comparisons={step.comparisons} context={step.context} />
           case 'calendar':
-            return <CalendarStrip key={step.id} calendar={step.calendar}
+            return <CalendarStrip key={step.id} calendar={step.calendar} timeZone={session.timezone}
               comparisons={state.timeline.find(s => s.kind === 'comparison')?.comparisons ?? []} />
           case 'questions':
             return <QuestionsCard key={step.id} questions={step.questions} answers={state.answers}

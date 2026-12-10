@@ -76,6 +76,8 @@ class LookAheadInput(BaseModel):
     n_days: int = Field(strict=True, ge=MIN_DAYS, le=MAX_DAYS)
     # False is the no-feedback baseline for the paired comparison, as `clarify` is for reactive.
     collect_feedback: bool = True
+    # The "Your usual" window the student picked on the dashboard (7 or 14 days).
+    reference_days: Literal[7, 14] = 14
     # Demo mode only: synthetic scenarios from fixtures.py.
     health_scenario: Literal["routine", "sparse"] = "routine"
     calendar_scenario: Literal["week_ahead", "busy", "empty", "denied"] = "week_ahead"
@@ -338,8 +340,10 @@ def _source(context: dict, step: str) -> str:
     return context.get("written_by", {}).get(step, {}).get("source", "rules")
 
 
-def read_baselines(user: str, clock: Clock, scenario: str) -> dict:
-    return baselines.baseline_settings(user, clock.today, mode=clock.mode, scenario=scenario)
+def read_baselines(user: str, clock: Clock, scenario: str, reference_days: int = 14) -> dict:
+    return baselines.baseline_settings(
+        user, clock.today, mode=clock.mode, scenario=scenario, reference_days=reference_days
+    )
 
 
 def _build_plan(context: dict, agent: ProactiveAgent) -> dict:
@@ -361,7 +365,7 @@ def _build_plan(context: dict, agent: ProactiveAgent) -> dict:
 def look_ahead(user: str, body: LookAheadInput, clock: Clock, agent: ProactiveAgent) -> dict:
     n = body.n_days
     window = DateRange(start_date=clock.today, end_date=clock.today + dt.timedelta(days=n))
-    reference = read_baselines(user, clock, body.health_scenario)
+    reference = read_baselines(user, clock, body.health_scenario, body.reference_days)
     rows = baseline_rows(reference)
     result: dict[str, Any] = {
         "window": {"start_date": str(window.start_date), "end_date": str(window.end_date)},

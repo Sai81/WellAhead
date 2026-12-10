@@ -1,5 +1,5 @@
 // Shapes returned by /api/v1/reactive/* (backend/app/reactive.py).
-import type { Metric } from '../api'
+import type { BusyCategory, Metric } from '../api'
 
 export type Comparison = {
   metric: Metric
@@ -23,7 +23,19 @@ export type Comparison = {
 
 export type HistoryDay = { date: string; value: number | null; period: 'usual' | 'between' | 'recent' }
 
-import type { BusyCategory } from '../api'
+/** Bedtime, wake time, Active Zone Minutes, resting heart rate: charted, never flagged. */
+export type ContextMeasure = {
+  metric: 'bedtime' | 'wake_time' | 'active_zone_minutes' | 'resting_hr'
+  label: string
+  unit: 'clock_minutes' | 'minutes' | 'bpm'
+  recent: number | null
+  usual: number | null
+  change: number | null // plain difference from usual (minutes, or bpm)
+  usable_days: number
+  total_days: number
+  evidence_id: string
+  history: HistoryDay[]
+}
 
 /**
  * One booked block. `category` and `title` come from demo data only — Google's freeBusy
@@ -76,7 +88,12 @@ export type Plan = {
 }
 
 type DateWindow = { start_date: string; end_date: string }
-type Evidence = { window: DateWindow; reference: DateWindow; comparisons: Comparison[] }
+type Evidence = {
+  window: DateWindow
+  reference: DateWindow & { reference_days?: number }
+  comparisons: Comparison[]
+  context_measures?: ContextMeasure[]
+}
 
 export type DiagnoseResponse = Evidence & (
   | { status: 'questions'; session_id: string; past_calendar: GroupedCalendar; questions: Question[]; questions_source: Source }
@@ -89,6 +106,7 @@ export type AnswerResponse = { status: 'plan'; plan: Plan } | { status: 'safety'
 
 export type DiagnoseRequest = {
   n_days: number
+  reference_days?: 7 | 14
   clarify: boolean
   health_scenario?: 'routine' | 'sparse'
   calendar_scenario?: 'busy' | 'empty' | 'denied'

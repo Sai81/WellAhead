@@ -9,7 +9,16 @@ from dotenv import load_dotenv
 from flask import Flask, current_app, g, redirect, request, session
 from pydantic import ValidationError
 
-from . import baselines, fixtures, google_connection, health, proactive_routes, reactive_routes
+from . import (
+    baselines,
+    demo_data,
+    fixtures,
+    google_connection,
+    health,
+    proactive_routes,
+    reactive_routes,
+    scenarios,
+)
 from .browser_session import BrowserSessionStore
 from .calendar import get_calendar_busy
 from .contracts import CalendarRange, DateRange, GoalInput
@@ -111,6 +120,8 @@ def create_app(overrides: dict | None = None) -> Flask:
             return None
         g.mode = "demo" if mode == "test" else mode
         g.user_id = session.get("user_id")
+        # The disruption scenario this browser picked (demo only); fixtures.py reads it.
+        g.demo_scenario = session.get("demo_scenario") if g.mode == "demo" else None
         if g.user_id:
             with transaction(app.config["DATABASE"]) as db:
                 if not db.execute("SELECT id FROM users WHERE id = ?", (g.user_id,)).fetchone():
@@ -159,7 +170,31 @@ def create_app(overrides: dict | None = None) -> Flask:
             "can_refresh": can_refresh,
             "google_configured": g.mode == "live" and google_connection.oauth_ready(),
             "assistant": assistant_info(app.config["LLM"]),
+            "demo_scenario": g.demo_scenario,
         }
+
+    @app.get("/api/v1/demo/scenarios")
+    def demo_scenarios():
+        if g.mode != "demo":
+            return api_error("live_mode", "Scenarios are for demo data only.", 409)
+        return {
+            "chosen": g.demo_scenario,
+            "dataset": bool(demo_data.bundle()),
+            "scenarios": [
+                {"id": key, "name": item.name, "summary": item.summary, "expect": item.expect}
+                for key, item in scenarios.SCENARIOS.items()
+            ],
+        }
+
+    @app.put("/api/v1/demo/scenario")
+    def choose_demo_scenario():
+        if g.mode != "demo":
+            return api_error("live_mode", "Scenarios are for demo data only.", 409)
+        chosen = (request.get_json(silent=True) or {}).get("scenario")
+        if chosen is not None and chosen not in scenarios.SCENARIOS:
+            return api_error("invalid_scenario", "Choose one of the listed scenarios.", 400)
+        session["demo_scenario"] = chosen
+        return {"chosen": chosen}
 
     @app.post("/api/v1/google/connect")
     def google_connect():

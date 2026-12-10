@@ -11,10 +11,31 @@ HealthStatus = Literal["ready", "not_fetched", "unavailable", "partial"]
 UNITS: dict[Metric, Unit] = {"steps": "steps", "sleep": "minutes"}
 
 
+# Context measures: charted and given to the agent, but never used to flag a disruption, so the
+# thresholds and safety rules stay about steps and sleep. Bedtime is minutes after midnight of the
+# evening before the wake date (11:30 PM = 1410, 1:10 AM = 1510), so later always means larger.
+# Wake time is minutes after midnight of the wake date. Resting heart rate needs a Google
+# permission the app doesn't ask for, so it only ever comes from demo data.
+ContextMetric = Literal["bedtime", "wake_time", "active_zone_minutes", "resting_hr"]
+CONTEXT_METRICS: tuple[ContextMetric, ...] = (
+    "bedtime", "wake_time", "active_zone_minutes", "resting_hr",
+)
+CONTEXT_UNITS: dict[ContextMetric, str] = {
+    "bedtime": "clock_minutes",
+    "wake_time": "clock_minutes",
+    "active_zone_minutes": "minutes",
+    "resting_hr": "bpm",
+}
+
+
 class HealthDay(TypedDict):
     date: str
     steps: int | None
     sleep_minutes: int | None
+    bedtime: NotRequired[int | None]
+    wake_time: NotRequired[int | None]
+    active_zone_minutes: NotRequired[int | None]
+    resting_hr: NotRequired[int | None]
 
 
 class HealthStream(TypedDict):
@@ -34,6 +55,8 @@ class HealthDays(DatedEvidence):
     units: dict[Metric, Unit]
     days: list[HealthDay]
     streams: dict[Metric, HealthStream]
+    # Present when the source has any context measures; a measure it lacks is simply absent.
+    context_streams: NotRequired[dict[ContextMetric, HealthStream]]
 
 
 # The categories the dashboard groups booked time into. Google's freeBusy endpoint returns no

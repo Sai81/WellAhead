@@ -23,7 +23,15 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from . import baselines, fixtures, health
 from .calendar import get_calendar_busy
-from .contracts import CalendarBusy, CalendarRange, DateRange, Metric, Mode
+from .contracts import (
+    CONTEXT_METRICS,
+    CONTEXT_UNITS,
+    CalendarBusy,
+    CalendarRange,
+    DateRange,
+    Metric,
+    Mode,
+)
 from .db import transaction
 from .google_connection import database
 
@@ -85,6 +93,8 @@ class DiagnoseInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     n_days: int = Field(strict=True, ge=MIN_DAYS, le=MAX_DAYS)
     clarify: bool = True
+    # The "Your usual" window the student picked on the dashboard (7 or 14 days).
+    reference_days: Literal[7, 14] = 14
     # Demo mode only: synthetic scenarios from fixtures.py.
     health_scenario: Literal["routine", "sparse"] = "routine"
     calendar_scenario: Literal["busy", "empty", "denied"] = "busy"
@@ -427,11 +437,21 @@ def _busiest(calendar: dict) -> list[dict]:
 
 
 def _evening_busy(calendar: dict) -> list[str]:
-    return [
-        d["date"]
+    """Days with something booked until 8 PM or later, the latest-running first.
+
+    A block running past midnight is split there, so its first part ends at 12:00 AM the next
+    day. That counts as the latest kind of evening, not as hour 0.
+    """
+    def ends(day: str, end: str) -> int:
+        finish = dt.datetime.fromisoformat(end)
+        return 24 * 60 if finish.date().isoformat() > day else finish.hour * 60 + finish.minute
+
+    latest = {
+        d["date"]: max((ends(d["date"], b["end"]) for b in d["busy"]), default=0)
         for d in calendar["days"] or []
-        if any(dt.datetime.fromisoformat(b["end"]).hour >= 20 for b in d["busy"])
-    ]
+    }
+    late = [day for day, minute in latest.items() if minute >= 20 * 60]
+    return sorted(late, key=lambda day: -latest[day])  # stable: ties stay in date order
 
 
 def _source(context: dict, step: str) -> str:
@@ -455,7 +475,7 @@ def _build_plan(user: str, context: dict, clock: Clock, agent: ReactiveAgent) ->
 
 def _add_history(
     user: str, comparisons: list[dict], reference: dict, clock: Clock, scenario: str
-) -> None:
+) -> list[dict]:
     """Give each comparison every day from the start of Your usual to yesterday, for charts.
 
     `period` says which side of the comparison a day is on: "usual" (the reference window),
@@ -479,22 +499,86 @@ def _add_history(
             }
             for day in days
         ]
+    return days
+
+
+CONTEXT_LABELS = {
+    "bedtime": "Fell asleep",
+    "wake_time": "Woke up",
+    "active_zone_minutes": "Active Zone Minutes",
+    "resting_hr": "Resting heart rate",
+}
+
+
+def compare_context(
+    days: list[dict], reference: dict, window: DateRange, n_days: int
+) -> list[dict]:
+    """Context measures, compared the same way as steps and sleep but never flagged.
+
+    `change` is the plain difference from usual (minutes for bedtime and wake time, minutes for
+    Active Zone Minutes, beats per minute for resting heart rate), because a percentage of a
+    clock time means nothing. Missing values stay missing.
+    """
+    usual_end = dt.date.fromisoformat(reference["end_date"])
+    needed_usual = baselines.required_days(reference["reference_days"])
+    needed_recent = max(2, math.ceil(n_days * MIN_RECENT_COVERAGE))
+    results = []
+    for metric in CONTEXT_METRICS:
+        if not any(metric in day for day in days):
+            continue  # this source doesn't have the measure at all
+        usual_values = [
+            day[metric] for day in days
+            if dt.date.fromisoformat(day["date"]) < usual_end and day.get(metric) is not None
+        ]
+        recent_days = [d for d in days if dt.date.fromisoformat(d["date"]) >= window.start_date]
+        recent_values = [d[metric] for d in recent_days if d.get(metric) is not None]
+        usual = round(mean(usual_values)) if len(usual_values) >= needed_usual else None
+        recent = round(mean(recent_values)) if len(recent_values) >= needed_recent else None
+        results.append({
+            "metric": metric,
+            "label": CONTEXT_LABELS[metric],
+            "unit": CONTEXT_UNITS[metric],
+            "recent": recent,
+            "usual": usual,
+            "change": None if recent is None or usual is None else recent - usual,
+            "usable_days": len(recent_values),
+            "total_days": n_days,
+            "evidence_id": f"ctx_{metric}",
+            "history": [
+                {
+                    "date": day["date"],
+                    "value": day.get(metric),
+                    "period": "usual" if dt.date.fromisoformat(day["date"]) < usual_end
+                    else "recent" if dt.date.fromisoformat(day["date"]) >= window.start_date
+                    else "between",
+                }
+                for day in days
+            ],
+        })
+    return results
 
 
 def diagnose(user: str, body: DiagnoseInput, clock: Clock, agent: ReactiveAgent) -> dict:
     n = body.n_days
     window = DateRange(start_date=clock.today - dt.timedelta(days=n), end_date=clock.today)
     reference = baselines.baseline_settings(
-        user, clock.today, mode=clock.mode, scenario=body.health_scenario
+        user, clock.today, mode=clock.mode, scenario=body.health_scenario,
+        reference_days=body.reference_days,
     )
     snapshot = read_health(user, window, clock.today, clock.mode, body.health_scenario)
     refs = {item["metric"]: item for item in reference["metrics"]}
     comparisons = [compare_metric(m, snapshot["days"], refs[m], n) for m in ("steps", "sleep")]
-    _add_history(user, comparisons, reference, clock, body.health_scenario)
+    history = _add_history(user, comparisons, reference, clock, body.health_scenario)
+    context_measures = compare_context(history, reference, window, n)
     result: dict[str, Any] = {
         "window": {"start_date": str(window.start_date), "end_date": str(window.end_date)},
-        "reference": {"start_date": reference["start_date"], "end_date": reference["end_date"]},
+        "reference": {
+            "start_date": reference["start_date"],
+            "end_date": reference["end_date"],
+            "reference_days": reference["reference_days"],
+        },
         "comparisons": comparisons,
+        "context_measures": context_measures,
     }
 
     if not any(c["status"] == "compared" for c in comparisons):
@@ -525,8 +609,11 @@ def diagnose(user: str, body: DiagnoseInput, clock: Clock, agent: ReactiveAgent)
         "clarify": body.clarify,
         "calendar_scenario": body.calendar_scenario,
         "window": result["window"],
-        # The chart history stays out of the agent's context, so prompts are unchanged.
+        # The chart history stays out of the agent's context; summaries go in.
         "comparisons": [{k: v for k, v in c.items() if k != "history"} for c in comparisons],
+        "context_measures": [
+            {k: v for k, v in c.items() if k != "history"} for c in context_measures
+        ],
         "flagged": [c["metric"] for c in comparisons if c["flagged"]],
         "past_calendar": past,
         "busiest_days": _busiest(past),

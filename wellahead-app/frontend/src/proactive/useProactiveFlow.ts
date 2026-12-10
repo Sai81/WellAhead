@@ -13,7 +13,7 @@ import type { FeedbackResponse, LookAheadRequest, LookAheadResponse } from './ty
 const message = (problem: unknown, fallback: string) => (problem instanceof Error ? problem.message : fallback)
 
 /** Connects the reducer to /api/v1/proactive. Components only call these handlers. */
-export function useProactiveFlow(session: Session) {
+export function useProactiveFlow(session: Session, referenceDays: 7 | 14 = 14) {
   const [state, dispatch] = useReducer(reducer, initialState)
 
   async function call<T>(path: string, body: unknown, backTo: ProactivePhase): Promise<T | undefined> {
@@ -27,9 +27,10 @@ export function useProactiveFlow(session: Session) {
 
   async function run() {
     dispatch({ type: 'look_start' })
-    const body = session.mode === 'demo'
-      ? state.settings
-      : { n_days: state.settings.n_days, collect_feedback: state.settings.collect_feedback }
+    const body = {
+      ...(session.mode === 'demo' ? state.settings : { n_days: state.settings.n_days, collect_feedback: state.settings.collect_feedback }),
+      reference_days: referenceDays,
+    }
     const res = await call<LookAheadResponse>('/look-ahead', body, 'ended')
     if (res) dispatch({ type: 'look_done', res })
   }

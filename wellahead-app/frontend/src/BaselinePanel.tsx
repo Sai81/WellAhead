@@ -92,8 +92,14 @@ function Baseline({ item, session }: { item: RoutineMetric; session: Session }) 
   </article>
 }
 
-export function BaselinePanel({ session, healthRevision }: { session: Session; healthRevision: number }) {
-  const [days, setDays] = useState<Window>(14)
+export function BaselinePanel({ session, healthRevision, days, onDays }: {
+  session: Session
+  healthRevision: number
+  /** Shared with Back on track and Look ahead, so all three use the same usual. */
+  days: Window
+  onDays: (days: Window) => void
+}) {
+  const setDays = onDays
   const [settings, setSettings] = useState<ReferenceSettings>()
   const [error, setError] = useState('')
 
@@ -118,6 +124,7 @@ export function BaselinePanel({ session, healthRevision }: { session: Session; h
         <p className="muted small">
           Your usual is the average of the last {days} recorded days. The goal is yours to set;
           when you set one, Back on track and Look ahead compare with it instead.
+          Both also use the window you pick here.
         </p>
       </div>
       <div className="window-toggle" role="group" aria-label="Reference window">

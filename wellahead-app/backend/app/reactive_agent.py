@@ -65,7 +65,7 @@ def first_prompt(context: dict[str, Any]) -> str:
         key: context[key]
         for key in ("today", "timezone", "n_days", "window", "comparisons", "flagged",
                     "past_calendar", "busiest_days", "evening_busy_days")
-    }
+    } | {"context_measures": context.get("context_measures", [])}
     return f"""You are WellAhead, a wellness assistant for university students.
 A student's recent wearable data changed compared with their baseline: the goal they set when a
 comparison's "basis" is "goal", otherwise their usual. Before suggesting anything, ask at most
@@ -79,6 +79,10 @@ How to write each question:
 - Consider that missing days may mean the watch wasn't worn, and that busy calendar time
   shows only that the student was booked, not what they were doing.
 - Ask only about flagged metrics. Never diagnose or mention stress levels.
+- context_measures (bedtime, wake time, Active Zone Minutes, resting heart rate) are
+  descriptive only. You may cite a later bedtime or earlier wake time as an observation.
+  Never mention heart rate or treat any of them as a health signal. Bedtime is minutes after
+  midnight of the evening before (1410 = 11:30 PM, 1510 = 1:10 AM); "change" is in minutes.
 
 Data (JSON; "daily" values of null mean no record, not zero):
 {json.dumps(data, indent=2)}
@@ -93,7 +97,7 @@ def second_prompt(context: dict[str, Any]) -> str:
         key: context[key]
         for key in ("today", "timezone", "comparisons", "flagged", "answers", "plan_window",
                     "upcoming_calendar", "free_gaps")
-    }
+    } | {"context_measures": context.get("context_measures", [])}
     return f"""You are WellAhead, a wellness assistant for university students.
 Make a small 3-day recovery plan that moves the flagged metrics back toward their baseline
 (the student's goal when "basis" is "goal", otherwise their usual).
@@ -269,6 +273,10 @@ class RuleBasedAgent:
             if sleep["direction"] == "lower":
                 text = (f"You slept about {_duration(recent)} a night, {_duration(base - recent)} "
                         f"less than your {word} {_duration(base)}.")
+                bedtime = next((c for c in context.get("context_measures", [])
+                                if c["metric"] == "bedtime"), None)
+                if bedtime and bedtime["change"] is not None and bedtime["change"] >= 45:
+                    text += f" You fell asleep about {_duration(bedtime['change'])} later than usual."
                 evenings = [_weekday(d) for d in context["evening_busy_days"][:2]]
                 if evenings:
                     text += f" Your calendar ran late on {_join(evenings)}."

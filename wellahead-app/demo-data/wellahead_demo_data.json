@@ -15,252 +15,452 @@
       {
         "date": "2026-10-22",
         "steps": 9300,
-        "sleep_minutes": 450
+        "sleep_minutes": 450,
+        "bedtime": 1410,
+        "wake_time": 440,
+        "active_zone_minutes": 28,
+        "resting_hr": 57
       },
       {
         "date": "2026-10-23",
         "steps": 10700,
-        "sleep_minutes": 440
+        "sleep_minutes": 440,
+        "bedtime": 1420,
+        "wake_time": 440,
+        "active_zone_minutes": 35,
+        "resting_hr": 57
       },
       {
         "date": "2026-10-24",
         "steps": 7900,
-        "sleep_minutes": 475
+        "sleep_minutes": 475,
+        "bedtime": 1400,
+        "wake_time": 455,
+        "active_zone_minutes": 22,
+        "resting_hr": 57
       },
       {
         "date": "2026-10-25",
         "steps": 6400,
-        "sleep_minutes": 465
+        "sleep_minutes": 465,
+        "bedtime": 1400,
+        "wake_time": 445,
+        "active_zone_minutes": 15,
+        "resting_hr": 57
       },
       {
         "date": "2026-10-26",
         "steps": 10600,
-        "sleep_minutes": 430
+        "sleep_minutes": 430,
+        "bedtime": 1425,
+        "wake_time": 435,
+        "active_zone_minutes": 34,
+        "resting_hr": 58
       },
       {
         "date": "2026-10-27",
         "steps": 8900,
-        "sleep_minutes": 445
+        "sleep_minutes": 445,
+        "bedtime": 1415,
+        "wake_time": 440,
+        "active_zone_minutes": 26,
+        "resting_hr": 57
       },
       {
         "date": "2026-10-28",
         "steps": 11100,
-        "sleep_minutes": 435
+        "sleep_minutes": 435,
+        "bedtime": 1420,
+        "wake_time": 435,
+        "active_zone_minutes": 36,
+        "resting_hr": 57
       },
       {
         "date": "2026-10-29",
         "steps": 9200,
-        "sleep_minutes": 440
+        "sleep_minutes": 440,
+        "bedtime": 1420,
+        "wake_time": 440,
+        "active_zone_minutes": 28,
+        "resting_hr": 57
       },
       {
         "date": "2026-10-30",
         "steps": 10800,
-        "sleep_minutes": 425
+        "sleep_minutes": 425,
+        "bedtime": 1430,
+        "wake_time": 435,
+        "active_zone_minutes": 35,
+        "resting_hr": 58
       },
       {
         "date": "2026-10-31",
         "steps": 7900,
-        "sleep_minutes": 485
+        "sleep_minutes": 485,
+        "bedtime": 1390,
+        "wake_time": 455,
+        "active_zone_minutes": 22,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-01",
         "steps": 5900,
-        "sleep_minutes": 465
+        "sleep_minutes": 465,
+        "bedtime": 1400,
+        "wake_time": 445,
+        "active_zone_minutes": 13,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-02",
         "steps": null,
-        "sleep_minutes": null
+        "sleep_minutes": null,
+        "bedtime": null,
+        "wake_time": null,
+        "active_zone_minutes": null,
+        "resting_hr": null
       },
       {
         "date": "2026-11-03",
         "steps": 9000,
-        "sleep_minutes": 455
+        "sleep_minutes": 455,
+        "bedtime": 1410,
+        "wake_time": 445,
+        "active_zone_minutes": 27,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-04",
         "steps": 10100,
-        "sleep_minutes": 445
+        "sleep_minutes": 445,
+        "bedtime": 1415,
+        "wake_time": 440,
+        "active_zone_minutes": 32,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-05",
         "steps": 9400,
-        "sleep_minutes": 455
+        "sleep_minutes": 455,
+        "bedtime": 1410,
+        "wake_time": 445,
+        "active_zone_minutes": 29,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-06",
         "steps": 10500,
-        "sleep_minutes": 440
+        "sleep_minutes": 440,
+        "bedtime": 1420,
+        "wake_time": 440,
+        "active_zone_minutes": 34,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-07",
         "steps": 8000,
-        "sleep_minutes": 485
+        "sleep_minutes": 485,
+        "bedtime": 1390,
+        "wake_time": 455,
+        "active_zone_minutes": 22,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-08",
         "steps": 6300,
-        "sleep_minutes": 470
+        "sleep_minutes": 470,
+        "bedtime": 1400,
+        "wake_time": 450,
+        "active_zone_minutes": 15,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-09",
         "steps": 10200,
-        "sleep_minutes": 440
+        "sleep_minutes": 440,
+        "bedtime": 1420,
+        "wake_time": 440,
+        "active_zone_minutes": 32,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-10",
         "steps": 9000,
-        "sleep_minutes": 445
+        "sleep_minutes": 445,
+        "bedtime": 1415,
+        "wake_time": 440,
+        "active_zone_minutes": 27,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-11",
         "steps": 10400,
-        "sleep_minutes": 430
+        "sleep_minutes": 430,
+        "bedtime": 1425,
+        "wake_time": 435,
+        "active_zone_minutes": 33,
+        "resting_hr": 58
       },
       {
         "date": "2026-11-12",
         "steps": 8900,
-        "sleep_minutes": 445
+        "sleep_minutes": 445,
+        "bedtime": 1415,
+        "wake_time": 440,
+        "active_zone_minutes": 26,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-13",
         "steps": 11400,
-        "sleep_minutes": 430
+        "sleep_minutes": 430,
+        "bedtime": 1425,
+        "wake_time": 435,
+        "active_zone_minutes": 38,
+        "resting_hr": 58
       },
       {
         "date": "2026-11-14",
         "steps": 7600,
-        "sleep_minutes": 470
+        "sleep_minutes": 470,
+        "bedtime": 1400,
+        "wake_time": 450,
+        "active_zone_minutes": 20,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-15",
         "steps": 6200,
-        "sleep_minutes": 455
+        "sleep_minutes": 455,
+        "bedtime": 1410,
+        "wake_time": 445,
+        "active_zone_minutes": 14,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-16",
         "steps": 10800,
-        "sleep_minutes": 440
+        "sleep_minutes": 440,
+        "bedtime": 1420,
+        "wake_time": 440,
+        "active_zone_minutes": 35,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-17",
         "steps": 7300,
-        "sleep_minutes": 330
+        "sleep_minutes": 330,
+        "bedtime": 1505,
+        "wake_time": 415,
+        "active_zone_minutes": 19,
+        "resting_hr": 63
       },
       {
         "date": "2026-11-18",
         "steps": 9400,
-        "sleep_minutes": 165
+        "sleep_minutes": 165,
+        "bedtime": 1640,
+        "wake_time": 385,
+        "active_zone_minutes": 29,
+        "resting_hr": 71
       },
       {
         "date": "2026-11-19",
         "steps": 4100,
-        "sleep_minutes": 540
+        "sleep_minutes": 540,
+        "bedtime": 1365,
+        "wake_time": 485,
+        "active_zone_minutes": 5,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-20",
         "steps": 9800,
-        "sleep_minutes": 465
+        "sleep_minutes": 465,
+        "bedtime": 1400,
+        "wake_time": 445,
+        "active_zone_minutes": 30,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-21",
         "steps": 8100,
-        "sleep_minutes": 480
+        "sleep_minutes": 480,
+        "bedtime": 1395,
+        "wake_time": 455,
+        "active_zone_minutes": 23,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-22",
         "steps": null,
-        "sleep_minutes": null
+        "sleep_minutes": null,
+        "bedtime": null,
+        "wake_time": null,
+        "active_zone_minutes": null,
+        "resting_hr": null
       },
       {
         "date": "2026-11-23",
         "steps": 10500,
-        "sleep_minutes": 450
+        "sleep_minutes": 450,
+        "bedtime": 1410,
+        "wake_time": 440,
+        "active_zone_minutes": 34,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-24",
         "steps": 9100,
-        "sleep_minutes": 440
+        "sleep_minutes": 440,
+        "bedtime": 1420,
+        "wake_time": 440,
+        "active_zone_minutes": 27,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-25",
         "steps": 5200,
-        "sleep_minutes": 400
+        "sleep_minutes": 400,
+        "bedtime": 1450,
+        "wake_time": 430,
+        "active_zone_minutes": 10,
+        "resting_hr": 59
       },
       {
         "date": "2026-11-26",
         "steps": 6400,
-        "sleep_minutes": 470
+        "sleep_minutes": 470,
+        "bedtime": 1400,
+        "wake_time": 450,
+        "active_zone_minutes": 15,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-27",
         "steps": 5900,
-        "sleep_minutes": 505
+        "sleep_minutes": 505,
+        "bedtime": 1380,
+        "wake_time": 465,
+        "active_zone_minutes": 13,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-28",
         "steps": 7200,
-        "sleep_minutes": 480
+        "sleep_minutes": 480,
+        "bedtime": 1395,
+        "wake_time": 455,
+        "active_zone_minutes": 19,
+        "resting_hr": 57
       },
       {
         "date": "2026-11-29",
         "steps": 4600,
-        "sleep_minutes": 425
+        "sleep_minutes": 425,
+        "bedtime": 1430,
+        "wake_time": 435,
+        "active_zone_minutes": 7,
+        "resting_hr": 58
       },
       {
         "date": "2026-11-30",
         "steps": 8700,
-        "sleep_minutes": 435
+        "sleep_minutes": 435,
+        "bedtime": 1420,
+        "wake_time": 435,
+        "active_zone_minutes": 25,
+        "resting_hr": 57
       },
       {
         "date": "2026-12-01",
         "steps": 9000,
-        "sleep_minutes": 450
+        "sleep_minutes": 450,
+        "bedtime": 1410,
+        "wake_time": 440,
+        "active_zone_minutes": 27,
+        "resting_hr": 57
       },
       {
         "date": "2026-12-02",
         "steps": 6800,
-        "sleep_minutes": 395
+        "sleep_minutes": 395,
+        "bedtime": 1455,
+        "wake_time": 430,
+        "active_zone_minutes": 17,
+        "resting_hr": 59
       },
       {
         "date": "2026-12-03",
         "steps": null,
-        "sleep_minutes": 420
+        "sleep_minutes": 420,
+        "bedtime": 1435,
+        "wake_time": 435,
+        "active_zone_minutes": null,
+        "resting_hr": 58
       },
       {
         "date": "2026-12-04",
         "steps": 11200,
-        "sleep_minutes": 300
+        "sleep_minutes": 300,
+        "bedtime": 1530,
+        "wake_time": 410,
+        "active_zone_minutes": 37,
+        "resting_hr": 64
       },
       {
         "date": "2026-12-05",
         "steps": 7400,
-        "sleep_minutes": 455
+        "sleep_minutes": 455,
+        "bedtime": 1410,
+        "wake_time": 445,
+        "active_zone_minutes": 20,
+        "resting_hr": 57
       },
       {
         "date": "2026-12-06",
         "steps": 6100,
-        "sleep_minutes": 465
+        "sleep_minutes": 465,
+        "bedtime": 1400,
+        "wake_time": 445,
+        "active_zone_minutes": 14,
+        "resting_hr": 57
       },
       {
         "date": "2026-12-07",
         "steps": 2400,
-        "sleep_minutes": 515
+        "sleep_minutes": 515,
+        "bedtime": 1380,
+        "wake_time": 475,
+        "active_zone_minutes": 0,
+        "resting_hr": 60
       },
       {
         "date": "2026-12-08",
         "steps": 2900,
-        "sleep_minutes": 500
+        "sleep_minutes": 500,
+        "bedtime": 1385,
+        "wake_time": 465,
+        "active_zone_minutes": 0,
+        "resting_hr": 60
       },
       {
         "date": "2026-12-09",
         "steps": 3600,
-        "sleep_minutes": 480
+        "sleep_minutes": 480,
+        "bedtime": 1395,
+        "wake_time": 455,
+        "active_zone_minutes": 2,
+        "resting_hr": 57
       },
       {
         "date": "2026-12-10",
         "steps": 2100,
-        "sleep_minutes": 470
+        "sleep_minutes": 470,
+        "bedtime": 1400,
+        "wake_time": 450,
+        "active_zone_minutes": 0,
+        "resting_hr": 60
       }
     ],
     "streams": {

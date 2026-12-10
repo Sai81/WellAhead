@@ -268,7 +268,9 @@ tbody th { font-weight: 600; }
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  height: 9rem;
+  /* Border-box: the padding sits under the bars (the day labels), so add it to the height to
+     keep "12h" level with the top of a bar and "0" with its foot. */
+  height: calc(9rem + 1.05rem);
   padding-bottom: 1.05rem;
   font-size: .68rem;
   color: var(--muted);
@@ -318,3 +320,16 @@ tbody th { font-weight: 600; }
   .dashboard-heading button { max-width: 8rem; }
   .source-card { flex: 1 1 100%; }
 }
+
+/* Back on track: time booked after 8 PM, under each column of the stacked chart. */
+.stack-chart--evening .stack-axis { height: calc(9rem + 2.35rem); padding-bottom: 2.35rem; }
+.stack-evening {
+  margin-top: .2rem; padding: .12rem 0; border-radius: .25rem; font-size: .66rem; text-align: center;
+  color: var(--muted); background: #f2f5f0; font-variant-numeric: tabular-nums; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.stack-evening.is-late { background: #ece6f8; color: #3d2a85; font-weight: 700; }
+.stack-evening-note { margin-top: .4rem; }
+.scenario-picker select { font: inherit; padding: .3rem .35rem; border: 1px solid #aebfb2; border-radius: .4rem; background: var(--surface); color: var(--ink); width: 100%; }
+.scenario-picker label { display: grid; gap: .3rem; margin: .4rem 0 .5rem; font-size: .8rem; font-weight: 650; }
+@media (max-width: 560px) { .scenario-name { display: none; } }

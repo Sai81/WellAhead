@@ -1,7 +1,8 @@
 import { formatDate, offsetDate } from '../api'
+import { ContextMeasures } from './charts/ContextMeasures'
 import { MetricTrend } from './charts/MetricTrend'
 import { formatChange, formatValue } from './format'
-import type { Comparison } from './types'
+import type { Comparison, ContextMeasure } from './types'
 
 const LABELS = { steps: 'Daily steps', sleep: 'Main sleep' }
 
@@ -13,8 +14,8 @@ function detail(item: Comparison): string {
   return `${formatChange(item)} · ${recorded}${missing ? ` · ${missing} missing, not counted` : ''}`
 }
 
-export function ComparisonCard({ window, comparisons }: {
-  window: { start_date: string; end_date: string }; comparisons: Comparison[]
+export function ComparisonCard({ window, comparisons, context = [] }: {
+  window: { start_date: string; end_date: string }; comparisons: Comparison[]; context?: ContextMeasure[]
 }) {
   return <article className="panel rx-card" aria-labelledby="rx-changed">
     <div className="section-heading">
@@ -38,5 +39,6 @@ export function ComparisonCard({ window, comparisons }: {
         </section>
       })}
     </div>
+    <ContextMeasures items={context} />
   </article>
 }

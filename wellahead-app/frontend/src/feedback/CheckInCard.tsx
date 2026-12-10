@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, write, type Session } from '../api'
 import { itemWhen } from '../reactive/format'
+import { RememberPreferences } from './preferences'
 import type { PlanItem } from '../reactive/types'
 import './feedback.css'
 
@@ -33,6 +34,7 @@ type Reflection = {
   technique: { code: string; name: string } | null
   message: string
   suggestion: Suggestion | null
+  suggested_preferences?: { window: string; stance: 'avoid' | 'prefer'; label: string }[]
 }
 type Decision = 'kept' | 'dismissed'
 
@@ -265,11 +267,21 @@ function FollowUp({ reflection, question, options, selected, disabled, onPick }:
   </div>
 }
 
+function Remember({ result, session }: { result: Reflection; session: Session }) {
+  const [answer, setAnswer] = useState<boolean | null>(null)
+  const prefs = result.suggested_preferences ?? []
+  if (prefs.length === 0) return null
+  if (answer !== null) {
+    return <p className="small" role="status">{answer ? 'Saved. Future plans will use this.' : 'Not saved.'}</p>
+  }
+  return <RememberPreferences preferences={prefs} session={session} onDone={setAnswer} />
+}
+
 function SuggestionCard({ result, session, decision, onDecide }: {
   result: Reflection; session: Session; decision?: Decision; onDecide: (decision: Decision) => void
 }) {
   const s = result.suggestion
-  if (!s) return <div className="fb-suggestion"><p>{result.message}</p></div>
+  if (!s) return <div className="fb-suggestion"><p>{result.message}</p><Remember result={result} session={session} /></div>
   const when = s.start
     ? itemWhen({ id: result.item_id, ...s, repeat: 'once' } as unknown as PlanItem, session.today, session.timezone)
     : null
@@ -279,6 +291,7 @@ function SuggestionCard({ result, session, decision, onDecide }: {
     <p className="fb-if-then">{s.if_then}</p>
     {s.backup && <p className="small">Backup plan: {s.backup}</p>}
     {FIT_NOTE[s.fit] && <p className="muted small">{FIT_NOTE[s.fit]}</p>}
+    <Remember result={result} session={session} />
     {decision
       ? <p className="small" role="status">{decision === 'kept' ? 'Kept for your next plan.' : 'Skipped.'}</p>
       : <div className="rx-start">

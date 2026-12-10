@@ -45,20 +45,6 @@ BARRIERS = {
         "options": {"usually": "Usually", "one_off": "Just this once"},
         "technique": ("1.2", "Problem solving"),
     },
-    "forgot": {
-        "label": "It slipped my mind",
-        "com_b": "capability",
-        "reflection": "Forgetting is really common with a new habit. "
-                      "It just doesn't have a trigger yet.",
-        "question": "What do you already do every day that could be your reminder?",
-        "options": {
-            "leave_class": "Leave a class or meeting",
-            "finish_lunch": "Finish lunch",
-            "get_home": "Get home",
-            "get_ready_for_bed": "Start getting ready for bed",
-        },
-        "technique": ("7.1", "Prompts/cues"),
-    },
     "low_energy": {
         "label": "I was too tired",
         "com_b": "capability",
@@ -106,13 +92,6 @@ TECHNIQUE_BY_ANSWER = {
     ("low_motivation", "shorter"): ("8.7", "Graded tasks"),
     ("low_motivation", "with_someone"): ("3.1", "Social support (unspecified)"),
     ("done", "keep"): ("1.5", "Review behaviour goal(s)"),
-}
-
-CUES = {
-    "leave_class": "When I leave my class or meeting",
-    "finish_lunch": "When I finish lunch",
-    "get_home": "When I get home",
-    "get_ready_for_bed": "When I start getting ready for bed",
 }
 
 WINDOWS = TIME_WINDOWS
@@ -240,7 +219,6 @@ def suggest(user: str, item: dict, barrier: str, answer: str, clock: reactive.Cl
     title = item["title"]
     windows, prefer = set(WINDOWS), original.time() if original else None
     backup = None
-    cue = None
 
     avoid = feedback_prefs.avoided(user)
     if windows - avoid:
@@ -251,9 +229,6 @@ def suggest(user: str, item: dict, barrier: str, answer: str, clock: reactive.Cl
             windows -= {_window_of(original)}  # stay as close as possible to the old time
         backup = (f"If that time gets taken again, I'll do a {_round5(minutes / 2)}-minute "
                   "version later that day.")
-    elif barrier == "forgot":
-        cue = CUES[answer]
-        backup = "If I miss the moment, I'll do it at my next break."
     elif barrier == "low_energy":
         windows, prefer = {answer}, None  # the student just named this time: it wins
         minutes = _round5(minutes / 2)
@@ -280,12 +255,16 @@ def suggest(user: str, item: dict, barrier: str, answer: str, clock: reactive.Cl
             minutes = _round5(minutes - 5)
             title = _with_minutes(title, minutes)
 
-    start, fit = _plan_next(user, item, minutes, windows, prefer, clock, scenario)
+    liked = feedback_prefs.preferred(user) & windows
+    if liked and barrier != "low_energy":  # saved "prefer" times first, then anything allowed
+        start, fit = _plan_next(user, item, minutes, liked, prefer, clock, scenario)
+        if start is None and fit != "flexible":
+            start, fit = _plan_next(user, item, minutes, windows, prefer, clock, scenario)
+    else:
+        start, fit = _plan_next(user, item, minutes, windows, prefer, clock, scenario)
     end = start + dt.timedelta(minutes=minutes) if start else None
     action = f"I'll start my {_lower_first(title)}"
-    if cue:
-        if_then = f"{cue}, {action}."
-    elif start:
+    if start:
         if_then = f"If it's {start:%A} at {start.strftime('%I:%M %p').lstrip('0')}, then {action}."
     else:
         if_then = f"I'll pick a time that works and then {action[5:]}."
@@ -302,6 +281,29 @@ def suggest(user: str, item: dict, barrier: str, answer: str, clock: reactive.Cl
 
 
 # ---------------------------------------------------------------- storage
+
+
+def learned_preferences(user: str, item: dict, barrier: str, answer: str, note: str | None,
+                        tz: str) -> list[dict]:
+    """Timing preferences the check-in answers point to, for the student to confirm.
+
+    - "Something else took that time" + "Usually" -> avoid that part of the day
+    - "I was too tired" + a part of the day with more energy -> prefer that part of the day
+    - a note that names a part of the day ("afternoons never work") -> what it says
+    Preferences already saved the same way are left out.
+    """
+    found: dict[str, str] = {}
+    if barrier == "schedule_clash" and answer == "usually" and item.get("start"):
+        window = _window_of(dt.datetime.fromisoformat(item["start"]).astimezone(ZoneInfo(tz)))
+        if window:
+            found[window] = "avoid"
+    if barrier == "low_energy" and answer in WINDOWS:
+        found.setdefault(answer, "prefer")
+    for p in feedback_prefs.detect(note) if note else []:
+        found.setdefault(p["window"], p["stance"])
+    saved = {(p["window"], p["stance"]) for p in feedback_prefs.list_preferences(user)}
+    return [{"window": w, "stance": st, "label": feedback_prefs.LABELS[(st, w)]}
+            for w, st in found.items() if (w, st) not in saved]
 
 
 def reflect(user: str, body: ReflectInput, clock: reactive.Clock) -> dict:
@@ -345,6 +347,9 @@ def reflect(user: str, body: ReflectInput, clock: reactive.Clock) -> dict:
     return {
         "reflection_id": reflection_id,
         "item_id": body.item_id,
+        "suggested_preferences": learned_preferences(
+            user, item, body.barrier, body.answer, outcomes[body.item_id].get("note"),
+            clock.timezone),
         "com_b": com_b,
         "technique": {"code": code, "name": name} if code else None,
         "message": message,

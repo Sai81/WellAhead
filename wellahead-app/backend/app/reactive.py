@@ -435,9 +435,10 @@ def _build_plan(user: str, context: dict, clock: Clock, agent: ReactiveAgent) ->
     upcoming = busy_by_day(calendar, start, end, clock.timezone)
     context["plan_window"] = {"start_date": start.isoformat(), "end_date": end.isoformat()}
     context["upcoming_calendar"] = upcoming
-    context["free_gaps"] = feedback_prefs.drop_windows(  # saved "avoid" preferences
-        free_gaps(upcoming, clock.timezone, clock.now), feedback_prefs.avoided(user), clock.timezone
-    )
+    # Saved timing preferences: avoided times out, preferred times first.
+    context["free_gaps"] = feedback_prefs.apply(
+        user, free_gaps(upcoming, clock.timezone, clock.now), clock.timezone)
+    context["preferences"] = feedback_prefs.list_preferences(user)
     items, dropped = validate_plan(agent.recovery_plan(context), upcoming, start, end)
     return {"window": context["plan_window"], "calendar": upcoming, "items": items,
             "dropped": dropped, "source": _source(context, "plan")}

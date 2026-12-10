@@ -375,7 +375,8 @@ def _calendar_context(user: str, session: dict, clock: reactive.Clock) -> dict:
     gaps = feedback_prefs.drop_windows(
         reactive.free_gaps(upcoming, clock.timezone, clock.now), avoid, clock.timezone)
     return {"window": {"start_date": start.isoformat(), "end_date": end.isoformat()},
-            "upcoming": upcoming, "gaps": gaps, "avoid": avoid}
+            "upcoming": upcoming, "gaps": gaps, "avoid": avoid,
+            "prefer": feedback_prefs.preferred(user)}
 
 
 def _public(item: dict) -> dict:
@@ -630,7 +631,12 @@ def rule_alternative(item: dict, answers: list[dict], *, taken: list, rejected: 
                      "end": (start + dt.timedelta(minutes=minutes)).isoformat()}
         return _fits(candidate, rejected=rejected, calendar=calendar, taken=taken, tz=tz)
 
-    start = _first_slot(days, windows, minutes, prefer, zone, allowed)
+    liked = calendar["prefer"] & windows
+    start = None
+    if liked and when not in TIME_WINDOWS:  # saved "prefer" times first
+        start = _first_slot(days, liked, minutes, prefer, zone, allowed)
+    if start is None:
+        start = _first_slot(days, windows, minutes, prefer, zone, allowed)
     because = BECAUSE[reason]
     if start is None:
         return {**item, "id": _next_id(item["id"], round_no), "start": None, "end": None,

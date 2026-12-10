@@ -93,6 +93,7 @@ def second_prompt(context: dict[str, Any]) -> str:
         for key in ("today", "timezone", "comparisons", "flagged", "answers", "plan_window",
                     "upcoming_calendar", "free_gaps")
     }
+    data["preferences"] = context.get("preferences", [])
     return f"""You are WellAhead, a wellness assistant for university students.
 Make a small 3-day recovery plan that moves the flagged metrics back toward the student's usual.
 
@@ -104,6 +105,9 @@ Rules:
   start and end to null.
 - Don't repeat an approach the student said didn't work. No medical advice, no targets that
   promise to restore a metric.
+- Follow the student's saved timing preferences: never place an item in a part of the day
+  they avoid, and use a part of the day they prefer when one is free (morning 8-11,
+  midday 11-14, afternoon 14-17, evening 17-20).
 
 Data (JSON):
 {json.dumps(data, indent=2)}

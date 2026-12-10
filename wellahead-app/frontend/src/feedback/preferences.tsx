@@ -36,3 +36,29 @@ export function TimingPreferences({ session }: { session: Session }) {
   </section>
 }
 
+
+/** "Remember … for future plans?" with Save / No thanks. Saved ones show in the sidebar right away. */
+export function RememberPreferences({ preferences, session, onDone }: {
+  preferences: { window: string; stance: 'avoid' | 'prefer'; label: string }[]
+  session: Session
+  onDone: (saved: boolean) => void
+}) {
+  const [problem, setProblem] = useState<string | null>(null)
+  async function save() {
+    try {
+      for (const p of preferences) {
+        await write('/feedback/preferences', 'POST', session, { window: p.window, stance: p.stance })
+      }
+      window.dispatchEvent(new Event(CHANGED))
+      onDone(true)
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Could not save that preference.')
+    }
+  }
+  return <div className="rx-remember" role="group" aria-label="Remember for future plans">
+    <span>Remember <strong>{preferences.map(p => p.label.toLowerCase()).join(' and ')}</strong> for future plans?</span>
+    <button type="button" className="rx-chip rx-small rx-on" onClick={save}>Save</button>
+    <button type="button" className="rx-chip rx-small" onClick={() => onDone(false)}>No thanks</button>
+    {problem && <p className="warning small" role="alert">{problem}</p>}
+  </div>
+}

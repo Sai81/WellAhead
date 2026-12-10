@@ -115,22 +115,26 @@ test('after starting a plan the student can check in on how it went', async ({ p
   await rows.nth(0).getByRole('button', { name: 'Keep it the same' }).click()
   await rows.nth(1).getByRole('button', { name: 'Didn’t fit after all' }).click()
   await expect(checkIn).toContainText('Plans that meet a real week')
-  await rows.nth(1).getByRole('button', { name: 'It slipped my mind' }).click()
-  await expect(rows.nth(1)).toContainText("It just doesn't have a trigger yet")
+  await expect(rows.nth(1).getByRole('button', { name: 'It slipped my mind' })).toHaveCount(0)
+  await rows.nth(1).getByRole('button', { name: 'Something else took that time' }).click()
   await expect(save).toBeDisabled()  // the follow-up question still needs an answer
-  await rows.nth(1).getByRole('button', { name: 'Finish lunch' }).click()
+  await rows.nth(1).getByRole('button', { name: 'Usually' }).click()
   await rows.nth(1).getByLabel('Anything else to note? (optional)').fill('Lab ran late')
   await save.click()
 
   // After saving: one suggestion per answered item, each kept or skipped.
   const next = page.getByRole('article').filter({ hasText: 'For your next plan' })
-  const lunch = next.getByLabel('Suggestion: 15-minute walk').filter({ hasText: 'When I finish lunch' })
-  await expect(lunch).toContainText("When I finish lunch, I'll start my 15-minute walk.")
-  await expect(lunch).not.toContainText('BCT')  // the technique stays behind the scenes
+  const moved = next.getByRole('listitem').nth(1)
+  await expect(moved).not.toContainText('BCT')  // the technique stays behind the scenes
+  // A time that usually gets taken becomes a preference the next plan will follow.
+  await expect(moved.getByRole('group', { name: 'Remember for future plans' })).toContainText('Remember avoid')
+  await moved.getByRole('button', { name: 'Save' }).click()
+  await expect(moved.getByRole('status').first()).toHaveText('Saved. Future plans will use this.')
+  await expect(page.getByRole('region', { name: /timing preferences/i }).or(page.getByText(/Avoid (mornings|middays|afternoons|evenings)/).first())).toBeVisible()
   const finish = next.getByRole('button', { name: 'Finish check-in' })
   await expect(finish).toBeDisabled()
-  await lunch.getByRole('button', { name: 'Keep for next plan' }).click()
-  await expect(lunch.getByRole('status')).toHaveText('Kept for your next plan.')
+  await moved.getByRole('button', { name: 'Keep for next plan' }).click()
+  await expect(moved.getByRole('status').last()).toHaveText('Kept for your next plan.')
   await next.getByRole('button', { name: 'Not for me' }).click()  // the done item's idea
   await finish.click()
 

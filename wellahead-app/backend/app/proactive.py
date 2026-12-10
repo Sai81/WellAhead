@@ -393,9 +393,10 @@ def look_ahead(user: str, body: LookAheadInput, clock: Clock, agent: ProactiveAg
         "upcoming_calendar": upcoming,
         "day_load": load,
         "signals": load_signals(load),
-        "free_gaps": feedback_prefs.drop_windows(  # saved "avoid" preferences
-            free_gaps(upcoming, clock.timezone, clock.now), feedback_prefs.avoided(user),
-            clock.timezone),
+        # Saved timing preferences: avoided times out, preferred times first.
+        "free_gaps": feedback_prefs.apply(
+            user, free_gaps(upcoming, clock.timezone, clock.now), clock.timezone),
+        "preferences": feedback_prefs.list_preferences(user),
         "feedback": [],
     }
     result["day_load"] = load

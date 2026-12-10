@@ -58,7 +58,7 @@ export function ProactiveView({ session }: { session: Session }) {
         <p className="muted small">Reads how booked your next few days are, says which of your routines could slip, and asks what you think before suggesting anything.</p>
         {session.assistant.mode === 'model' && <p className="rx-model-note small" role="note">
           The reasoning and suggestions are written with an AI model ({session.assistant.model} by {session.assistant.provider}).
-          Looking ahead sends it Your usual and goals, and the times your calendar shows you as busy.
+          Looking ahead sends it Your usual and goals, the times your calendar shows you as busy, and your saved timing preferences.
           Your name, email and calendar event details are not included. If the model is unavailable, WellAhead uses its built-in rules instead.
         </p>}
         <label>Look ahead over

@@ -94,3 +94,43 @@ def test_saved_avoid_keeps_look_ahead_plans_out_of_that_part_of_the_day(browser)
                        json={"n_days": 7, "collect_feedback": False}).json
     timed = [i for i in plan["plan"]["items"] if i["start"]]
     assert not any(11 <= int(i["start"][11:13]) < 14 for i in timed)
+
+
+# ---------------------------------------------------------------- preferred times
+
+
+def test_prefer_mornings_puts_new_back_on_track_walks_in_the_morning(browser):
+    client, headers = browser
+    _, before = planned(client, headers)
+    client.post(PREFS, headers=headers, json={"window": "morning", "stance": "prefer"})
+    _, after = planned(client, headers)
+    # Today's morning has passed, so only later days can move.
+    later = [i for i in after if i["start"] and i["date"] > "2026-11-30"]
+    assert later and all(8 <= int(i["start"][11:13]) < 11 for i in later)
+    assert [i["start"] for i in after] != [i["start"] for i in before]
+
+
+def test_a_preference_never_removes_a_day():
+    from app import feedback_prefs
+    gaps = [{"start": "2026-12-01T13:00:00+00:00", "end": "2026-12-01T16:00:00+00:00"},
+            {"start": "2026-12-02T08:00:00+00:00", "end": "2026-12-02T12:00:00+00:00"}]
+    kept = feedback_prefs.prefer_windows(gaps, {"morning"}, "UTC")
+    assert kept == [gaps[0], {"start": "2026-12-02T08:00:00+00:00",
+                              "end": "2026-12-02T11:00:00+00:00"}]
+
+
+def test_both_planning_prompts_include_saved_preferences():
+    from app import proactive_agent, reactive_agent
+    saved = [{"window": "afternoon", "stance": "avoid", "label": "Avoid afternoons"}]
+    reactive_context = {k: [] for k in ("comparisons", "flagged", "answers",
+                                        "upcoming_calendar", "free_gaps")}
+    reactive_context.update(today="2026-11-30", timezone="UTC", plan_window={},
+                            preferences=saved)
+    prompt = reactive_agent.second_prompt(reactive_context)
+    assert "Avoid afternoons" in prompt and "saved timing preferences" in prompt
+    proactive_context = {k: [] for k in ("baselines", "anticipations", "feedback",
+                                         "planning_for", "upcoming_calendar", "free_gaps",
+                                         "day_load")}
+    proactive_context.update(today="2026-11-30", timezone="UTC", window={}, preferences=saved)
+    prompt = proactive_agent.second_prompt(proactive_context)
+    assert "Avoid afternoons" in prompt and "saved timing preferences" in prompt

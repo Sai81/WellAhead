@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { write, type Session } from '../api'
 import { itemWhen } from './format'
+import { RememberPreferences } from '../feedback/preferences'
 import type { ScheduleLoop } from '../feedback/useScheduleLoop'
 import type { ItemStatus, Phase } from './reactiveState'
 import type { Answer, DetectedPreference, PlanItem, ScheduleQuestion } from './types'
@@ -81,7 +82,7 @@ export function PlanCard({ items, status, phase: journeyPhase, followUpAt, sessi
       })}
     </ul>
 
-    {preferences.length > 0 && reviewing && <SavePreferences preferences={preferences} session={session} onDone={onPreferencesDone} />}
+    {preferences.length > 0 && reviewing && <RememberPreferences preferences={preferences} session={session} onDone={onPreferencesDone} />}
 
     {(reviewing || busy || answering) && <div className="rx-start">
       {answering || phase === 'round_working'
@@ -145,25 +146,3 @@ function ItemQuestions({ questions, answers, onPick, onFreeText }: {
   </div>
 }
 
-function SavePreferences({ preferences, session, onDone }: {
-  preferences: DetectedPreference[]; session: Session; onDone: () => void
-}) {
-  const [problem, setProblem] = useState<string | null>(null)
-  async function save() {
-    try {
-      for (const p of preferences) {
-        await write('/feedback/preferences', 'POST', session, { window: p.window, stance: p.stance })
-      }
-      window.dispatchEvent(new Event('wellahead:timing-preferences'))
-      onDone()
-    } catch (error) {
-      setProblem(error instanceof Error ? error.message : 'Could not save that preference.')
-    }
-  }
-  return <div className="rx-remember" role="group" aria-label="Remember for future plans">
-    <span>Remember <strong>{preferences.map(p => p.label.toLowerCase()).join(' and ')}</strong> for future plans?</span>
-    <button type="button" className="rx-chip rx-small rx-on" onClick={save}>Save</button>
-    <button type="button" className="rx-chip rx-small" onClick={onDone}>No thanks</button>
-    {problem && <p className="warning small" role="alert">{problem}</p>}
-  </div>
-}

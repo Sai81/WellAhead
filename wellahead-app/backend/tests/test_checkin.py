@@ -90,7 +90,6 @@ def test_question_catalog_maps_every_barrier_to_com_b(browser):
 
 @pytest.mark.parametrize("barrier, answer, technique, expected", [
     ("schedule_clash", "usually", "1.2", "If it's Tuesday at 4:00 PM, then I'll start my 15-minute walk."),
-    ("forgot", "finish_lunch", "7.1", "When I finish lunch, I'll start my 15-minute walk."),
     ("low_energy", "morning", "8.7", "If it's Tuesday at 8:00 AM, then I'll start my 10-minute walk."),
     ("place", "indoors", "12.1", "then I'll start my indoor 15-minute walk."),
     ("low_motivation", "with_someone", "3.1", "15-minute walk with a friend."),
@@ -144,19 +143,19 @@ def test_reflect_input_is_checked(browser):
     client, headers = browser
     session_id, items = planned(client, headers)
     skipped, done = items[0]["id"], items[1]["id"]
-    assert reflect(client, headers, session_id, skipped, "forgot", "get_home").status_code == 409
+    assert reflect(client, headers, session_id, skipped, "low_energy", "evening").status_code == 409
     session_id, items = checked_in(client, headers)
-    assert reflect(client, headers, session_id, skipped, "forgot", "made_up").status_code == 400
+    assert reflect(client, headers, session_id, skipped, "low_energy", "made_up").status_code == 400
     assert reflect(client, headers, session_id, skipped, "done", "keep").status_code == 400
-    assert reflect(client, headers, session_id, done, "forgot", "get_home").status_code == 400
-    assert reflect(client, headers, session_id, skipped, "forgot", "get_home").status_code == 200
+    assert reflect(client, headers, session_id, done, "low_energy", "evening").status_code == 400
+    assert reflect(client, headers, session_id, skipped, "low_energy", "evening").status_code == 200
     assert reflect(client, headers, session_id, skipped, "place", "closer").status_code == 409
 
 
 def test_suggestions_are_kept_or_dismissed(browser):
     client, headers = browser
     session_id, items = checked_in(client, headers)
-    first = reflect(client, headers, session_id, items[0]["id"], "forgot", "get_home").json
+    first = reflect(client, headers, session_id, items[0]["id"], "schedule_clash", "usually").json
     second = reflect(client, headers, session_id, items[1]["id"], "done", "keep").json
     decide_url = f"{ROUTE}/suggestions/{{}}/decision"
     assert client.post(decide_url.format(first["reflection_id"]), headers=headers,
@@ -167,3 +166,54 @@ def test_suggestions_are_kept_or_dismissed(browser):
                        json={"decision": "kept"}).status_code == 404
 
 
+
+
+def test_the_forgot_option_is_gone_for_now(browser):
+    client, _ = browser
+    ids = [b["id"] for b in client.get(f"{ROUTE}/questions").json["barriers"]]
+    assert "forgot" not in ids
+
+
+# ---------------------------------------------------------------- learning preferences
+
+
+def checked_in_with_note(client, headers, note):
+    session_id, items = planned(client, headers)
+    client.post(f"{REACTIVE}/start", headers=headers, json={"session_id": session_id})
+    client.post(f"{ROUTE}/outcomes", headers=headers, json={"session_id": session_id, "outcomes": [
+        {"item_id": items[0]["id"], "outcome": "did_not_fit", "note": note},
+        {"item_id": items[1]["id"], "outcome": "done"},
+    ]})
+    return session_id, items
+
+
+def test_usually_taken_offers_to_avoid_that_part_of_the_day(browser):
+    client, headers = browser
+    session_id, items = checked_in(client, headers)
+    reply = reflect(client, headers, session_id, items[0]["id"], "schedule_clash", "usually").json
+    assert reply["suggested_preferences"] == [
+        {"window": "midday", "stance": "avoid", "label": "Avoid midday"}]  # the walk was at 1pm
+
+
+def test_more_energy_in_the_morning_offers_prefer_mornings(browser):
+    client, headers = browser
+    session_id, items = checked_in(client, headers)
+    reply = reflect(client, headers, session_id, items[0]["id"], "low_energy", "morning").json
+    assert [p["label"] for p in reply["suggested_preferences"]] == ["Prefer mornings"]
+
+
+def test_a_note_about_timing_is_learned_too(browser):
+    client, headers = browser
+    session_id, items = checked_in_with_note(client, headers, "evenings never work for me")
+    reply = reflect(client, headers, session_id, items[0]["id"], "schedule_clash",
+                    "one_off").json
+    assert [p["label"] for p in reply["suggested_preferences"]] == ["Avoid evenings"]
+
+
+def test_nothing_is_offered_twice(browser):
+    client, headers = browser
+    session_id, items = checked_in(client, headers)
+    client.post(f"{ROUTE}/preferences", headers=headers,
+                json={"window": "midday", "stance": "avoid"})  # the walk's own part of the day
+    reply = reflect(client, headers, session_id, items[0]["id"], "schedule_clash", "usually").json
+    assert reply["suggested_preferences"] == []

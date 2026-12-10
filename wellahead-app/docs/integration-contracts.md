@@ -90,20 +90,20 @@ Once a started reactive plan reaches its check-in time (7pm on the plan's last d
 1. **How each item went.** For each item the student picks *Did it*, *Skipped it* or *Didn't fit after all*. `POST /api/v1/feedback/outcomes` saves them, once per plan.
 2. **Missed items.** A self-compassion opening line appears, then **"What got in the way?"** opens inside that item. Each option is a COM-B barrier:
    - *Something else took that time*: opportunity
-   - *It slipped my mind*: capability
    - *I was too tired*: capability
    - *I wasn't feeling it*: motivation
    - *The place or weather didn't work*: opportunity
-3. **Reflection and follow-up.** After the barrier, a one-line reflection in motivational-interviewing style, then one follow-up question tied to a BCT Taxonomy v1 technique: problem solving (1.2), prompts/cues (7.1), graded tasks (8.7), social support (3.1) or restructuring the environment (12.1).
+3. **Reflection and follow-up.** After the barrier, a one-line reflection in motivational-interviewing style, then one follow-up question tied to a BCT Taxonomy v1 technique: problem solving (1.2), graded tasks (8.7), social support (3.1) or restructuring the environment (12.1).
 4. **Done items.** An affirmation, then an optional "How should it go next time?" (keep it the same, a bit longer, a bit easier).
-5. **Suggestions.** After saving, `POST /api/v1/feedback/reflect` turns each set of answers into a suggestion for the next plan. Each suggestion has an if-then plan (implementation intention), a backup plan for the same barrier (coping planning), a time checked against the calendar (`fit`: `fits`, `unknown`, `no_slot` or `flexible`), and the technique it is based on. The student picks **Keep for next plan** or **Not for me** (`POST /api/v1/feedback/suggestions/<id>/decision`). *It's not a priority right now* drops the item, respecting autonomy.
+5. **Learned preferences.** The check-in also looks for a timing preference (`checkin_coach.learned_preferences`): *Something else took that time* + *Usually* means avoid that item's part of the day; *I was too tired* + a time of most energy means prefer that part of the day; and a note such as *"evenings never work for me"* is read with `detect`. Anything already saved is not offered again. The suggestion card asks **"Remember … for future plans?"** with **Save** or **No thanks**.
+6. **Suggestions.** After saving, `POST /api/v1/feedback/reflect` turns each set of answers into a suggestion for the next plan. Each suggestion has an if-then plan (implementation intention), a backup plan for the same barrier (coping planning), a time checked against the calendar (`fit`: `fits`, `unknown`, `no_slot` or `flexible`), and the technique it is based on. The student picks **Keep for next plan** or **Not for me** (`POST /api/v1/feedback/suggestions/<id>/decision`). *It's not a priority right now* drops the item, respecting autonomy.
 
 | Route | Returns |
 |---|---|
 | `GET checkins` | Started plans with no outcomes yet, with `follow_up_at` and `due` |
 | `POST outcomes` | `{"status": "saved", "done", "total"}` |
 | `GET questions` | The question catalog: opening line, barriers (label, COM-B, reflection, follow-up question and options) and the done-item question |
-| `POST reflect` | `reflection_id`, `com_b`, `technique`, `message` and `suggestion` (or `null`) |
+| `POST reflect` | `reflection_id`, `com_b`, `technique`, `message`, `suggestion` (or `null`) and `suggested_preferences` |
 | `POST suggestions/<id>/decision` | The saved decision (`kept` or `dismissed`) |
 
 ## Timing preferences
@@ -111,7 +111,8 @@ Once a started reactive plan reaches its check-in time (7pm on the plan's last d
 Students can save parts of the day to keep plans out of, or put them in (`backend/app/feedback_prefs.py`, `preference_routes.py`, migration 010; screen side `frontend/src/feedback/preferences.tsx` and the plan card).
 
 - **Where they come from.** In the schedule feedback loop, a typed reason such as *"I don't like walking in the afternoon"* is checked with `detect`. Time words (morning, midday or lunch, afternoon, evening or night) plus negation ("don't like", "too tired") mean `avoid`. Liking words ("rather", "better") mean `prefer`. A reason that names a time of day is treated as a timing (opportunity) barrier. The alternatives reply carries `detected_preferences`, and the plan card asks **"Remember avoid afternoons for future plans?"** with **Save** or **No thanks**.
-- **Where they apply.** Saved `avoid` windows are cut out of the free gaps when **any new plan is built**, in both `reactive.py` and `proactive.py`. The same happens in the schedule feedback loop's new times and in check-in suggestions, unless that would leave no time at all. They are also passed to the model in both schedule feedback prompts.
+- **Where they come from (check-in).** See *Learned preferences* in the after-plan check-in above.
+- **Where they apply.** `feedback_prefs.apply` runs when **any new plan is built**, in both `reactive.py` and `proactive.py`: saved `avoid` windows are cut out of the free gaps, and on days where a `prefer` window is free only that window is kept (a day is never emptied). The saved list is also passed to the model in the Back on track and Look ahead planning prompts, which say to follow it, and in both schedule feedback prompts. The schedule loop's rule-based new times and check-in suggestions try preferred windows first.
 - **Where they show.** Both screens list saved preferences in the sidebar under **"Your timing preferences"**, each with a remove button.
 
 | Route | Body | Returns |

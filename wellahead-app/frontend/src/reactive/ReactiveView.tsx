@@ -47,7 +47,7 @@ export function ReactiveView({ session }: { session: Session }) {
         <p className="muted small">Compares your recent steps and sleep with Your usual, then asks what changed before suggesting anything.</p>
         {session.assistant.mode === 'model' && <p className="rx-model-note small" role="note">
           Questions and suggestions are written with an AI model ({session.assistant.model} by {session.assistant.provider}).
-          Running a check-in sends it your daily step and sleep totals, Your usual and goals, the times your calendar shows you as busy, and your answers.
+          Running a check-in sends it your daily step and sleep totals, Your usual and goals, the times your calendar shows you as busy, your saved timing preferences, and your answers.
           Your name, email and calendar event details are not included. If the model is unavailable, WellAhead uses its built-in rules instead.
         </p>}
         <label>Look back over

@@ -4,7 +4,9 @@ A student who says an item doesn't fit can type their own reason ("I don't like 
 afternoon"). ``detect`` spots the part of the day and whether it is a dislike or a preference,
 the student confirms, and the saved preference shapes every later plan:
 
-- new reactive plans: avoided parts of the day are removed from the free gaps the plan uses
+- new plans (both journeys): avoided parts of the day are removed from the free gaps, and on
+  days with free time in a preferred part of the day, only that time is offered
+- the AI model sees the saved preferences in its planning prompt
 - revising an item: the same, plus any one-time avoid the student chose
 - check-in suggestions: avoided parts of the day are skipped when picking the next time
 """
@@ -107,6 +109,35 @@ def delete_preference(user: str, window: str) -> bool:
 
 def avoided(user: str) -> set[str]:
     return {p["window"] for p in list_preferences(user) if p["stance"] == "avoid"}
+
+
+def preferred(user: str) -> set[str]:
+    return {p["window"] for p in list_preferences(user) if p["stance"] == "prefer"}
+
+
+def prefer_windows(gaps: list[dict], windows: set[str], tz: str) -> list[dict]:
+    """On each day that has free time in a preferred part of the day, keep only that time.
+
+    Days with no free time in a preferred part of the day keep all their gaps, so a preference
+    never removes a day from the plan.
+    """
+    if not windows:
+        return gaps
+    others = set(TIME_WINDOWS) - windows
+    inside = drop_windows(gaps, others, tz)  # the preferred parts of each gap
+    zone = ZoneInfo(tz)
+
+    def day(gap: dict) -> dt.date:
+        return dt.datetime.fromisoformat(gap["start"]).astimezone(zone).date()
+
+    with_preferred = {day(g) for g in inside}
+    return sorted([g for g in inside] + [g for g in gaps if day(g) not in with_preferred],
+                  key=lambda g: g["start"])
+
+
+def apply(user: str, gaps: list[dict], tz: str) -> list[dict]:
+    """Free gaps shaped by saved preferences: avoided times out, preferred times first."""
+    return prefer_windows(drop_windows(gaps, avoided(user), tz), preferred(user), tz)
 
 
 def drop_windows(gaps: list[dict], windows: set[str], tz: str) -> list[dict]:

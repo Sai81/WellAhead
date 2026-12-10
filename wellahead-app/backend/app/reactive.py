@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from . import baselines, fixtures, health
+from . import baselines, feedback_prefs, fixtures, health
 from .calendar import get_calendar_busy
 from .contracts import CalendarBusy, CalendarRange, DateRange, Metric, Mode
 from .db import transaction
@@ -435,7 +435,9 @@ def _build_plan(user: str, context: dict, clock: Clock, agent: ReactiveAgent) ->
     upcoming = busy_by_day(calendar, start, end, clock.timezone)
     context["plan_window"] = {"start_date": start.isoformat(), "end_date": end.isoformat()}
     context["upcoming_calendar"] = upcoming
-    context["free_gaps"] = free_gaps(upcoming, clock.timezone, clock.now)
+    context["free_gaps"] = feedback_prefs.drop_windows(  # saved "avoid" preferences
+        free_gaps(upcoming, clock.timezone, clock.now), feedback_prefs.avoided(user), clock.timezone
+    )
     items, dropped = validate_plan(agent.recovery_plan(context), upcoming, start, end)
     return {"window": context["plan_window"], "calendar": upcoming, "items": items,
             "dropped": dropped, "source": _source(context, "plan")}

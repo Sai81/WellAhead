@@ -137,3 +137,33 @@ test('after starting a plan the student can check in on how it went', async ({ p
   await expect(page.getByRole('status').filter({ hasText: 'Thanks — saved' }))
     .toContainText('You did 1 of 2. 1 idea kept for your next plan.')
 })
+
+test('a typed reason can be saved as a timing preference that shapes plans', async ({ page }) => {
+  await openCheckIn(page)
+  await page.getByText('Testing options').click()
+  await page.getByLabel('Ask clarifying questions').uncheck()
+  await page.getByRole('button', { name: 'Run check-in' }).click()
+
+  const plan = page.getByRole('article').filter({ hasText: 'Your 3-day plan' })
+  const items = plan.getByRole('listitem')
+  await items.nth(0).getByRole('button', { name: 'Doesn’t fit' }).click()
+  await items.nth(1).getByRole('button', { name: 'Looks good' }).click()
+  await plan.getByRole('button', { name: 'Continue' }).click()
+
+  const asked = items.nth(0)
+  // Typing alone is enough: no button needed
+  await asked.getByLabel('Or say it in your own words').fill("I don't like to walk during the afternoon")
+  await expect(asked.getByRole('button', { name: 'Something else', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await asked.getByRole('button', { name: 'Any free time' }).click()
+  await plan.getByRole('button', { name: 'Find a new time' }).click()
+
+  const remember = plan.getByRole('group', { name: 'Remember for future plans' })
+  await expect(remember).toContainText('Remember avoid afternoons for future plans?')
+  await remember.getByRole('button', { name: 'Save' }).click()
+  await expect(remember).toHaveCount(0)
+
+  const saved = page.getByRole('region', { name: 'Your timing preferences' })
+  await expect(saved).toContainText('Avoid afternoons')
+  await saved.getByRole('button', { name: 'Remove Avoid afternoons' }).click()
+  await expect(saved).toHaveCount(0)
+})

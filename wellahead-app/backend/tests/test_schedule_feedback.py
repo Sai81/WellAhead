@@ -174,6 +174,30 @@ def test_unwell_free_text_stops_the_loop(browser_with):
     assert reply["status"] == "safety"
 
 
+def test_typed_reason_offers_timing_preferences(browser_with):
+    client, headers = browser_with()
+    session_id, items = planned(client, headers)
+    rnd = ask(client, headers, session_id, [items[0]["id"]]).json
+    reply = answer(client, headers, rnd["round_id"], pick(
+        rnd["questions"], why="other", free_text="I don't like walking in the afternoon")).json
+    assert [p["label"] for p in reply["detected_preferences"]] == ["Avoid afternoons"]
+    alt = reply["alternatives"][0]
+    assert not 14 <= int(alt["start"][11:13]) < 17
+    assert alt["com_b"] == "opportunity" and alt["title"] == "15-minute walk"  # a timing issue
+
+
+def test_saved_avoid_shapes_new_times_in_the_loop(browser_with):
+    client, headers = browser_with()
+    for window in ("midday", "afternoon", "evening"):
+        client.post("/api/v1/feedback/preferences", headers=headers,
+                    json={"window": window, "stance": "avoid"})
+    session_id, items = planned(client, headers)
+    rnd = ask(client, headers, session_id, [items[0]["id"]]).json
+    alt = answer(client, headers, rnd["round_id"],
+                 pick(rnd["questions"], why="booked", when="other")).json["alternatives"][0]
+    assert alt["start"] is None or 8 <= int(alt["start"][11:13]) < 11
+
+
 # ---------------------------------------------------------------- with a model
 
 

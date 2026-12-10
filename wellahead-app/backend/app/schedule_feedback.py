@@ -28,14 +28,14 @@ from zoneinfo import ZoneInfo
 from flask import current_app
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from . import proactive, reactive
+from . import feedback_prefs, proactive, reactive
 from .db import transaction
 from .google_connection import database
 from .llm import ModelError
 from .reactive_agent import SYSTEM, _object
+from .time_windows import TIME_WINDOWS
 
 Journey = Literal["reactive", "proactive"]
-TIME_WINDOWS = {"morning": (8, 11), "midday": (11, 14), "afternoon": (14, 17), "evening": (17, 20)}
 MAX_ROUNDS = 3
 MAX_QUESTIONS_PER_ITEM = 2
 COM_B = ("capability", "opportunity", "motivation")
@@ -147,7 +147,8 @@ ALTERNATIVES_FORMAT = _object(alternatives={"type": "array", "items": _object(
 def first_schedule_prompt(context: dict[str, Any]) -> str:
     """Prompt a): schedules that aren't feasible + next n days of calendar -> why questions."""
     data = {key: context[key] for key in (
-        "today", "timezone", "plan_window", "infeasible", "rejected_times", "upcoming_calendar")}
+        "today", "timezone", "plan_window", "infeasible", "rejected_times", "upcoming_calendar",
+        "preferences")}
     return f"""A university student reviewed their short activity plan and marked some times as
 not feasible. Ask why, so the next suggestion fits their real week.
 
@@ -179,7 +180,7 @@ def second_schedule_prompt(context: dict[str, Any]) -> str:
     """Prompt c): user feedback + infeasible schedules + calendar -> alternative schedules."""
     data = {key: context[key] for key in (
         "today", "timezone", "plan_window", "infeasible", "feedback", "rejected_times",
-        "other_plan_items", "upcoming_calendar", "free_gaps")}
+        "other_plan_items", "upcoming_calendar", "free_gaps", "preferences")}
     return f"""A university student said some activity times in their plan aren't feasible and
 told you why. Propose exactly one alternative for each infeasible item.
 
@@ -191,8 +192,9 @@ Rules:
     motivation  -> a smaller or more enjoyable version, at a time they chose
   Follow any "when" answer (part of the day, or another day).
 - Timed alternatives must sit fully inside one of free_gaps, inside plan_window, last at most 60
-  minutes, not start at any of rejected_times, and not overlap other_plan_items. Parts of the
-  day: morning 8-11, midday 11-14, afternoon 14-17, evening 17-20.
+  minutes, not start at any of rejected_times, not overlap other_plan_items, and not fall in a
+  part of the day the student's preferences say to avoid (morning 8-11, midday 11-14,
+  afternoon 14-17, evening 17-20).
 - "because": one sentence, at most 200 characters, that reflects the student's reason without
   blame and says how this change addresses it.
 - No medical advice and no promises.
@@ -369,9 +371,11 @@ def _calendar_context(user: str, session: dict, clock: reactive.Clock) -> dict:
     calendar = reactive.read_calendar(user, start, end, clock.timezone, clock.today,
                                       clock.mode, context.get("calendar_scenario", "busy"))
     upcoming = reactive.busy_by_day(calendar, start, end, clock.timezone)
-    gaps = reactive.free_gaps(upcoming, clock.timezone, clock.now)
+    avoid = feedback_prefs.avoided(user)  # saved "avoid" preferences
+    gaps = feedback_prefs.drop_windows(
+        reactive.free_gaps(upcoming, clock.timezone, clock.now), avoid, clock.timezone)
     return {"window": {"start_date": start.isoformat(), "end_date": end.isoformat()},
-            "upcoming": upcoming, "gaps": gaps}
+            "upcoming": upcoming, "gaps": gaps, "avoid": avoid}
 
 
 def _public(item: dict) -> dict:
@@ -408,6 +412,7 @@ def start_round(user: str, body: RoundInput, clock: reactive.Clock) -> dict:
         "plan_window": calendar["window"],
         "infeasible": [_public(i) for i in infeasible.values()],
         "rejected_times": rejected, "upcoming_calendar": calendar["upcoming"],
+        "preferences": feedback_prefs.list_preferences(user),
     }
     written_by: dict = {}
     questions = _ask("questions", written_by, first_schedule_prompt(prompt_context),
@@ -479,6 +484,7 @@ def finish_round(user: str, round_id: str, body: AnswersInput, clock: reactive.C
         "feedback": user_feedback, "rejected_times": rejected,
         "other_plan_items": [_public(i) for i in others],
         "upcoming_calendar": calendar["upcoming"], "free_gaps": calendar["gaps"],
+        "preferences": feedback_prefs.list_preferences(user),
     }
     written_by = rnd["written_by"]
     checks = dict(infeasible=infeasible, others=others, rejected=set(rejected), calendar=calendar,
@@ -501,9 +507,12 @@ def finish_round(user: str, round_id: str, body: AnswersInput, clock: reactive.C
         db.execute("UPDATE schedule_rounds SET answers = ?, alternatives = ?, written_by = ? "
                    "WHERE id = ?", (json.dumps(user_feedback), json.dumps(alternatives),
                                     json.dumps(written_by), round_id))
+    typed = " ".join(f["free_text"] for f in user_feedback if f["free_text"])
     return {
         "status": "alternatives", "round": rnd["round"], "alternatives": alternatives,
         "source": "model" if from_model and len(from_model) == len(infeasible) else "rules",
+        # Timing preferences in typed reasons, offered as "Remember for future plans?"
+        "detected_preferences": feedback_prefs.detect(typed) if typed else [],
     }
 
 
@@ -561,7 +570,7 @@ def _fits(item: dict, *, rejected: set, calendar: dict, taken: list, tz: str) ->
         return False
     if not any(dt.datetime.fromisoformat(g["start"]) <= start
                and end <= dt.datetime.fromisoformat(g["end"]) for g in calendar["gaps"]):
-        return False  # outside free time
+        return False  # outside free time, or in a part of the day the student avoids
     for other in taken:
         if other.get("start") and start < dt.datetime.fromisoformat(other["end"]) and \
                 dt.datetime.fromisoformat(other["start"]) < end:
@@ -578,9 +587,12 @@ def rule_alternative(item: dict, answers: list[dict], *, taken: list, rejected: 
     reason = why["option_id"] if why and why["option_id"] in BECAUSE else "other"
     com_b = why["com_b"] if why and why["com_b"] in COM_B else "opportunity"
     typed = (why or {}).get("free_text") or ""
-    if reason == "other" and typed and classify(typed):  # read the student's own words
-        reason = classify(typed)
-        com_b = REASON_COM_B[reason]
+    if reason == "other" and typed:  # read the student's own words
+        if any(p["stance"] == "avoid" for p in feedback_prefs.detect(typed)):
+            com_b = "opportunity"  # "not in the afternoon" is about timing, not motivation
+        elif classify(typed):
+            reason = classify(typed)
+            com_b = REASON_COM_B[reason]
     original = dt.datetime.fromisoformat(item["start"]).astimezone(zone) if item.get(
         "start") else None
     minutes = _minutes(item)
@@ -591,7 +603,13 @@ def rule_alternative(item: dict, answers: list[dict], *, taken: list, rejected: 
     if reason == "place":
         title = f"Indoor {_lower_first(title)}"
 
-    windows = set(TIME_WINDOWS)
+    windows = set(TIME_WINDOWS) - calendar["avoid"] or set(TIME_WINDOWS)
+    if typed:  # "not in the afternoon, mornings are better" shapes this time too
+        said = feedback_prefs.detect(typed)
+        windows = windows - {p["window"] for p in said if p["stance"] == "avoid"} or windows
+        liked = {p["window"] for p in said if p["stance"] == "prefer"}
+        if liked and when not in TIME_WINDOWS:
+            windows = liked
     if when in TIME_WINDOWS:
         windows = {when}
     prefer = original.time() if original and (reason == "forget" or when is None) else None

@@ -105,3 +105,18 @@ Once a started reactive plan reaches its check-in time (7pm on the plan's last d
 | `GET questions` | The question catalog: opening line, barriers (label, COM-B, reflection, follow-up question and options) and the done-item question |
 | `POST reflect` | `reflection_id`, `com_b`, `technique`, `message` and `suggestion` (or `null`) |
 | `POST suggestions/<id>/decision` | The saved decision (`kept` or `dismissed`) |
+
+## Timing preferences
+
+Students can save parts of the day to keep plans out of, or put them in (`backend/app/feedback_prefs.py`, `preference_routes.py`, migration 010; screen side `frontend/src/feedback/preferences.tsx` and the plan card).
+
+- **Where they come from.** In the schedule feedback loop, a typed reason such as *"I don't like walking in the afternoon"* is checked with `detect`. Time words (morning, midday or lunch, afternoon, evening or night) plus negation ("don't like", "too tired") mean `avoid`. Liking words ("rather", "better") mean `prefer`. A reason that names a time of day is treated as a timing (opportunity) barrier. The alternatives reply carries `detected_preferences`, and the plan card asks **"Remember avoid afternoons for future plans?"** with **Save** or **No thanks**.
+- **Where they apply.** Saved `avoid` windows are cut out of the free gaps when **any new plan is built**, in both `reactive.py` and `proactive.py`. The same happens in the schedule feedback loop's new times and in check-in suggestions, unless that would leave no time at all. They are also passed to the model in both schedule feedback prompts.
+- **Where they show.** Both screens list saved preferences in the sidebar under **"Your timing preferences"**, each with a remove button.
+
+| Route | Body | Returns |
+|---|---|---|
+| `GET /api/v1/feedback/preferences` | | `{"preferences": [{"window", "stance", "label", "note"}]}` |
+| `POST /api/v1/feedback/preferences` | `{"window": "morning" \| "midday" \| "afternoon" \| "evening", "stance": "avoid" \| "prefer", "note"?}` | The saved preference. One stance per window; saving again replaces it. |
+| `DELETE /api/v1/feedback/preferences/<window>` | | `{"deleted"}` or 404 |
+| `POST /api/v1/feedback/preferences/detect` | `{"text"}` | `{"matches": [{"window", "stance", "label"}]}` |

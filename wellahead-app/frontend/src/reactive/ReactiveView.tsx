@@ -3,6 +3,8 @@ import type { Session } from '../api'
 import { CalendarStrip } from './CalendarStrip'
 import { ComparisonCard } from './ComparisonCard'
 import { CheckIns } from '../feedback/CheckInCard'
+import { TimingPreferences } from '../feedback/preferences'
+import '../feedback/feedback.css'
 import { useScheduleLoop } from '../feedback/useScheduleLoop'
 import { PlanCard } from './PlanCard'
 import { QuestionsCard } from './QuestionsCard'
@@ -60,6 +62,7 @@ export function ReactiveView({ session }: { session: Session }) {
         </button>
       </section>
 
+      <TimingPreferences session={session} />
       {session.mode === 'demo' && <details className="panel rx-testing">
         <summary>Testing options</summary>
         <label className="rx-check">

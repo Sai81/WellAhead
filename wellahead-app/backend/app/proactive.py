@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from . import baselines
+from . import baselines, feedback_prefs
 from .contracts import DateRange, Metric
 from .db import transaction
 from .google_connection import database
@@ -393,7 +393,9 @@ def look_ahead(user: str, body: LookAheadInput, clock: Clock, agent: ProactiveAg
         "upcoming_calendar": upcoming,
         "day_load": load,
         "signals": load_signals(load),
-        "free_gaps": free_gaps(upcoming, clock.timezone, clock.now),
+        "free_gaps": feedback_prefs.drop_windows(  # saved "avoid" preferences
+            free_gaps(upcoming, clock.timezone, clock.now), feedback_prefs.avoided(user),
+            clock.timezone),
         "feedback": [],
     }
     result["day_load"] = load

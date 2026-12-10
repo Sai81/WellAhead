@@ -1,8 +1,9 @@
-import type { Session } from '../api'
+import { useState } from 'react'
+import { write, type Session } from '../api'
 import { itemWhen } from './format'
 import type { ScheduleLoop } from '../feedback/useScheduleLoop'
 import type { ItemStatus, Phase } from './reactiveState'
-import type { Answer, PlanItem, ScheduleQuestion } from './types'
+import type { Answer, DetectedPreference, PlanItem, ScheduleQuestion } from './types'
 
 // COM-B component a new time addresses, in plain words.
 const ADDRESSES = {
@@ -33,9 +34,9 @@ export function PlanCard({ items, status, phase: journeyPhase, followUpAt, sessi
   startLabel?: string
 }) {
   const phase = loop.phaseFor(journeyPhase)
-  const { round, answers, canSend, roundsDone, undecided, infeasible } = loop
+  const { round, answers, canSend, roundsDone, preferences, undecided, infeasible } = loop
   const onPick = loop.pick, onFreeText = loop.setText, onSend = loop.send
-  const onContinue = loop.continueReview
+  const onContinue = loop.continueReview, onPreferencesDone = loop.clearPreferences
   const { today, timezone } = session
   const followUp = followUpAt && new Intl.DateTimeFormat(undefined, {
     timeZone: timezone, weekday: 'long', hour: 'numeric', minute: '2-digit',
@@ -79,6 +80,8 @@ export function PlanCard({ items, status, phase: journeyPhase, followUpAt, sessi
         </li>
       })}
     </ul>
+
+    {preferences.length > 0 && reviewing && <SavePreferences preferences={preferences} session={session} onDone={onPreferencesDone} />}
 
     {(reviewing || busy || answering) && <div className="rx-start">
       {answering || phase === 'round_working'
@@ -139,5 +142,28 @@ function ItemQuestions({ questions, answers, onPick, onFreeText }: {
             }} />}
       </fieldset>
     })}
+  </div>
+}
+
+function SavePreferences({ preferences, session, onDone }: {
+  preferences: DetectedPreference[]; session: Session; onDone: () => void
+}) {
+  const [problem, setProblem] = useState<string | null>(null)
+  async function save() {
+    try {
+      for (const p of preferences) {
+        await write('/feedback/preferences', 'POST', session, { window: p.window, stance: p.stance })
+      }
+      window.dispatchEvent(new Event('wellahead:timing-preferences'))
+      onDone()
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'Could not save that preference.')
+    }
+  }
+  return <div className="rx-remember" role="group" aria-label="Remember for future plans">
+    <span>Remember <strong>{preferences.map(p => p.label.toLowerCase()).join(' and ')}</strong> for future plans?</span>
+    <button type="button" className="rx-chip rx-small rx-on" onClick={save}>Save</button>
+    <button type="button" className="rx-chip rx-small" onClick={onDone}>No thanks</button>
+    {problem && <p className="warning small" role="alert">{problem}</p>}
   </div>
 }

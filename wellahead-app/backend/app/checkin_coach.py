@@ -22,11 +22,11 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import reactive
+from . import feedback_prefs, reactive
 from .checkin import CheckInError, Journey, _latest
 from .db import transaction
 from .google_connection import database
-from .schedule_feedback import TIME_WINDOWS
+from .time_windows import TIME_WINDOWS
 
 # ---------------------------------------------------------------- question catalog
 
@@ -241,6 +241,10 @@ def suggest(user: str, item: dict, barrier: str, answer: str, clock: reactive.Cl
     windows, prefer = set(WINDOWS), original.time() if original else None
     backup = None
     cue = None
+
+    avoid = feedback_prefs.avoided(user)
+    if windows - avoid:
+        windows -= avoid  # saved "avoid" preferences, unless they would rule out every time
 
     if barrier == "schedule_clash":
         if answer == "usually" and original:

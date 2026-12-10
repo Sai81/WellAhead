@@ -70,8 +70,10 @@ export type ScheduleQuestionsResponse =
   | { status: 'questions'; round_id: string; round: number; questions: ScheduleQuestion[]; source: Source }
   | { status: 'round_limit'; round: number; items: PlanItem[] }
 
+export type DetectedPreference = { window: string; stance: 'avoid' | 'prefer'; label: string }
+
 export type ScheduleAlternativesResponse =
-  | { status: 'alternatives'; round: number; alternatives: PlanItem[]; source: Source }
+  | { status: 'alternatives'; round: number; alternatives: PlanItem[]; source: Source; detected_preferences: DetectedPreference[] }
   | { status: 'safety'; message: string }
 
 export type Plan = {

@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { Session } from '../api'
+import { TimingPreferences } from '../feedback/preferences'
+import '../feedback/feedback.css'
 import { useScheduleLoop } from '../feedback/useScheduleLoop'
 import { PlanCard } from '../reactive/PlanCard'
 import '../reactive/reactive.css'
@@ -71,6 +73,7 @@ export function ProactiveView({ session }: { session: Session }) {
         </button>
       </section>
 
+      <TimingPreferences session={session} />
       {session.mode === 'demo' && <details className="panel rx-testing">
         <summary>Testing options</summary>
         <label className="rx-check">

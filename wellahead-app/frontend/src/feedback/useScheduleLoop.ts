@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { write, type Session } from '../api'
 import type { ItemStatus, Phase } from '../reactive/reactiveState'
 import type {
-  Answer, PlanItem, ScheduleAlternativesResponse, ScheduleQuestion, ScheduleQuestionsResponse, Source,
+  Answer, DetectedPreference, PlanItem, ScheduleAlternativesResponse, ScheduleQuestion,
+  ScheduleQuestionsResponse, Source,
 } from '../reactive/types'
 
 type LoopPhase = 'idle' | 'asking' | 'answering' | 'working'
@@ -33,10 +34,11 @@ export function useScheduleLoop({ journey, session, sessionId, items, status, on
   const [round, setRound] = useState<Round | null>(null)
   const [answers, setAnswers] = useState<Record<string, Answer>>({})
   const [roundsDone, setRoundsDone] = useState(0)
+  const [preferences, setPreferences] = useState<DetectedPreference[]>([])
 
   // A new check-in or look-ahead starts a fresh loop.
   useEffect(() => {
-    setPhase('idle'); setRound(null); setAnswers({}); setRoundsDone(0)
+    setPhase('idle'); setRound(null); setAnswers({}); setRoundsDone(0); setPreferences([])
   }, [sessionId])
 
   const undecided = items.filter(item => (status[item.id] ?? 'pending') === 'pending').length
@@ -51,6 +53,7 @@ export function useScheduleLoop({ journey, session, sessionId, items, status, on
     if (!sessionId || undecided > 0 || phase !== 'idle') return
     if (!infeasible.length) return onStartPlan()
     setPhase('asking')
+    setPreferences([])
     try {
       const res = await write<ScheduleQuestionsResponse>('/feedback/schedule/questions', 'POST', session,
         { journey, session_id: sessionId, item_ids: infeasible })
@@ -80,6 +83,7 @@ export function useScheduleLoop({ journey, session, sessionId, items, status, on
       if (res.status === 'safety') return onSafety(res.message)
       onReplace(res.alternatives, 'pending')
       setRoundsDone(res.round)
+      setPreferences(res.detected_preferences)
     } catch (problem) {
       setPhase('answering')
       onProblem(message(problem, 'Couldn’t find new times.'))
@@ -93,6 +97,7 @@ export function useScheduleLoop({ journey, session, sessionId, items, status, on
     undecided,
     infeasible: infeasible.length,
     roundsDone,
+    preferences,
     /** The plan card's phase while the loop is busy; otherwise the journey's own phase. */
     phaseFor: (journeyPhase: Phase): Phase => (
       phase === 'asking' ? 'round_asking' : phase === 'answering' ? 'round_answering'
@@ -102,6 +107,7 @@ export function useScheduleLoop({ journey, session, sessionId, items, status, on
     })),
     setText: (questionId: string, text: string) => setAnswers(current => (
       current[questionId] ? { ...current, [questionId]: { ...current[questionId], free_text: text } } : current)),
+    clearPreferences: () => setPreferences([]),
     continueReview,
     send,
   }

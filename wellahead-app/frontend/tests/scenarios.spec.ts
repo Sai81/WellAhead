@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { formatMetric } from '../src/charts'
 
 async function chooseScenario(page: Page, name: string) {
   const picker = page.getByText(/^Synthetic demo data/)
@@ -13,8 +14,11 @@ test('a demo scenario and the usual window carry through every screen', async ({
   await chooseScenario(page, 'Exam crunch')
 
   // The dashboard's 7-day usual is the one Back on track compares against.
+  const sevenDay = page.waitForResponse((r) => r.url().includes('/baselines?days=7') && r.ok())
   await page.getByRole('group', { name: 'Reference window' }).getByRole('button', { name: '7d' }).click()
-  const dashboardSleep = await page.getByLabel('Your usual Main sleep').textContent()
+  const sleepUsual = (await (await sevenDay).json()).metrics.find((m: { metric: string }) => m.metric === 'sleep').usual
+  const dashboardSleep = formatMetric(sleepUsual, 'minutes')
+  await expect(page.getByLabel('Your usual Main sleep')).toHaveText(dashboardSleep)
 
   await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Back on track' }).click()
   await expect(page.getByText('Your usual: the average of 7 days')).toBeVisible()

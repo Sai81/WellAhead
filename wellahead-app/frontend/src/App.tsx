@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, formatDate, offsetDate, write, type HealthDays, type Session } from './api'
+import { api, formatDate, offsetDate, write, type CalendarBusy, type HealthDays, type Session } from './api'
 import { CalendarPanel } from './CalendarPanel'
 import { BaselinePanel } from './BaselinePanel'
 import { RecordsPanel } from './RecordsPanel'
@@ -14,6 +14,32 @@ function healthWindow(session: Session) {
   return { start_date: offsetDate(session.today, -21), end_date: session.today }
 }
 
+/** One of the small cards above the dashboard saying what data is in play. */
+function SourceCard({ label, value, detail, dot }: {
+  label: string; value: string; detail?: string; dot?: 'steps' | 'calendar'
+}) {
+  return <div className="source-card">
+    {dot && <span className={`metric-dot metric-dot--${dot}`} aria-hidden="true" />}
+    <div>
+      <p className="source-label">{label}</p>
+      <p className="source-value">{value}</p>
+    </div>
+    {detail && <span className="source-detail muted small">{detail}</span>}
+  </div>
+}
+
+/** The span of days that actually carry a record, which is not the span we asked for. */
+function recordedSpan(health?: HealthDays) {
+  const recorded = health?.days.filter(day => day.steps !== null || day.sleep_minutes !== null) ?? []
+  if (!recorded.length) return null
+  return {
+    from: recorded[0].date,
+    to: recorded[recorded.length - 1].date,
+    count: recorded.length,
+    of: health?.days.length ?? 0,
+  }
+}
+
 export function App() {
   const [session, setSession] = useState<Session>()
   const [health, setHealth] = useState<HealthDays>()
@@ -22,6 +48,8 @@ export function App() {
   const [pending, setPending] = useState(false)
   const [healthRevision, setHealthRevision] = useState(0)
   const [view, setView] = useState(viewFromHash)
+  const [calendarRange, setCalendarRange] = useState<CalendarBusy>()
+  const span = recordedSpan(health)
 
   useEffect(() => {
     const onHashChange = () => setView(viewFromHash())
@@ -123,10 +151,18 @@ export function App() {
         <ProactiveView session={session} />
       </> : <>
         <div className="dashboard-heading">
-          <div>
-            <h1>Your routine</h1>
-            {session && <p className="dashboard-date">{formatDate(session.today, { weekday: 'long', month: 'long', day: 'numeric' })}</p>}
-          </div>
+          <h1>Your routine</h1>
+          {session?.connected && <div className="source-cards">
+            <SourceCard label="Today"
+              value={formatDate(session.today, { weekday: 'short', month: 'short', day: 'numeric' })} />
+            <SourceCard label="Fitbit data" dot="steps"
+              value={span ? `${formatDate(span.from)} – ${formatDate(span.to)}` : 'No records yet'}
+              detail={span ? `${span.count}/${span.of}d` : undefined} />
+            <SourceCard label="Calendar read" dot="calendar"
+              value={calendarRange
+                ? `${formatDate(calendarRange.start_date)} – ${formatDate(offsetDate(calendarRange.end_date, -1))}`
+                : 'Reading…'} />
+          </div>}
           {session?.mode === 'live' && session.connected &&
             <button type="button" disabled={pending || (!health && !error)} onClick={refreshHealth}>
               {pending ? 'Refreshing…' : 'Refresh health data'}
@@ -141,13 +177,13 @@ export function App() {
             ? <button disabled={pending} onClick={connect}>Connect Google</button>
             : <p>Google OAuth configuration is required for live access.</p>}
         </section>}
-        {session?.connected && <>
+        {session?.connected && <div className="dashboard-body">
           <BaselinePanel session={session} healthRevision={healthRevision} />
-          <div className="dashboard-grid">
+          <div className="dashboard-main">
+            <CalendarPanel session={session} onLoaded={setCalendarRange} />
             <RecordsPanel health={health} timezone={session.timezone} loadFailed={Boolean(error && !health)} />
-            <CalendarPanel session={session} />
           </div>
-        </>}
+        </div>}
       </>}
     </main>
   </>

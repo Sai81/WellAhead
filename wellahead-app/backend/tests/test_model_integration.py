@@ -165,8 +165,12 @@ def test_built_in_wording_passes_the_safety_screen(direction):
     changed = {"flagged": True, "direction": direction, "total_days": 7, "usable_days": 6}
     context = {
         "comparisons": [
-            {"metric": "steps", "recent": 4000, "usual": 6900, "goal": 8000} | changed,
-            {"metric": "sleep", "recent": 380, "usual": 450, "goal": None} | changed,
+            # Steps are measured against the goal and sleep against usual, so both wordings
+            # go through the safety screen.
+            {"metric": "steps", "recent": 4000, "usual": 6900, "goal": 8000,
+             "baseline": 8000, "basis": "goal"} | changed,
+            {"metric": "sleep", "recent": 380, "usual": 450, "goal": None,
+             "baseline": 450, "basis": "usual"} | changed,
         ],
         "busiest_days": [{"date": "2026-11-24"}], "evening_busy_days": ["2026-11-25"],
         "free_gaps": [], "plan_window": {"start_date": "2026-11-30", "end_date": "2026-12-03"},

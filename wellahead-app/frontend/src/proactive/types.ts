@@ -7,6 +7,8 @@ export type Baseline = {
   unit: 'steps' | 'minutes'
   usual: number | null
   goal: number | null
+  baseline: number | null // what the plan is measured against: the goal if set, else usual
+  basis: 'goal' | 'usual'
   usable_days: number
   required_days: number
   source_status: 'ready' | 'not_fetched' | 'unavailable' | 'partial'

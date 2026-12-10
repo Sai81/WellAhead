@@ -106,17 +106,22 @@ CATEGORIES = {
 }
 
 
-def _categories(data: dict) -> dict[str, str]:
-    """Start time -> bucket, read from the dataset's `events`.
+def _labels(data: dict) -> dict[str, dict[str, str]]:
+    """Start time -> {category, title}, read from the dataset's `events`.
 
     The busy intervals and the events are written from the same rows, so their start times match
-    exactly. Only demo data carries this: freeBusy gives times and nothing else.
+    exactly. Only demo data carries either: freeBusy gives times and nothing else, so on a real
+    calendar these keys are simply absent and the journey falls back to showing the time.
     """
-    found: dict[str, str] = {}
+    found: dict[str, dict[str, str]] = {}
     for event in data.get("events", []):
         bucket = CATEGORIES.get(event.get("category", ""))
-        if bucket:
-            found[event["start"]] = bucket
+        if not bucket:
+            continue
+        labels = {"category": bucket}
+        if event.get("title"):
+            labels["title"] = event["title"]
+        found[event["start"]] = labels
     return found
 
 
@@ -125,9 +130,9 @@ def calendar_busy(data: dict, window: CalendarRange) -> CalendarBusy:
     zone = ZoneInfo(window.timezone)
     opens = dt.datetime.combine(window.start_date, dt.time(), zone)
     closes = dt.datetime.combine(window.end_date, dt.time(), zone)
-    buckets = _categories(data)
+    labels = _labels(data)
     busy = [
-        {**block, **({"category": buckets[block["start"]]} if block["start"] in buckets else {})}
+        {**block, **labels.get(block["start"], {})}
         for block in [*data["calendar_past"]["busy"], *data["calendar_future"]["busy"]]
         if dt.datetime.fromisoformat(block["start"]) < closes
         and dt.datetime.fromisoformat(block["end"]) > opens

@@ -203,17 +203,20 @@ def busy_by_day(calendar: CalendarBusy, start: dt.date, end: dt.date, tz: str) -
     if calendar["status"] != "ready" or calendar["busy"] is None:
         return {"status": "unavailable", "error_code": calendar["error_code"], "days": None}
     zone = ZoneInfo(tz)
-    days: dict[dt.date, list[tuple[dt.datetime, dt.datetime]]] = {
+    # Each segment keeps the labels of the interval it came from, so a block split over midnight
+    # stays recognisable on both days. Live intervals have neither, and the keys stay absent.
+    days: dict[dt.date, list[tuple[dt.datetime, dt.datetime, dict]]] = {
         start + dt.timedelta(days=i): [] for i in range((end - start).days)
     }
     for interval in calendar["busy"]:
+        labels = {key: interval[key] for key in ("category", "title") if key in interval}
         first = dt.datetime.fromisoformat(interval["start"]).astimezone(zone)
         last = dt.datetime.fromisoformat(interval["end"]).astimezone(zone)
         while first < last:
             midnight = dt.datetime.combine(first.date() + dt.timedelta(days=1), dt.time.min, zone)
             segment_end = min(last, midnight)
             if first.date() in days:
-                days[first.date()].append((first, segment_end))
+                days[first.date()].append((first, segment_end, labels))
             first = segment_end
     return {
         "status": "ready",
@@ -221,8 +224,11 @@ def busy_by_day(calendar: CalendarBusy, start: dt.date, end: dt.date, tz: str) -
         "days": [
             {
                 "date": day.isoformat(),
-                "busy": [{"start": a.isoformat(), "end": b.isoformat()} for a, b in segments],
-                "busy_minutes": int(sum((b - a).total_seconds() for a, b in segments) // 60),
+                "busy": [
+                    {"start": a.isoformat(), "end": b.isoformat(), **labels}
+                    for a, b, labels in segments
+                ],
+                "busy_minutes": int(sum((b - a).total_seconds() for a, b, _ in segments) // 60),
             }
             for day, segments in days.items()
         ],

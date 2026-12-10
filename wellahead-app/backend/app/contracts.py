@@ -47,6 +47,10 @@ class BusyInterval(TypedDict):
     start: str
     end: str
     category: NotRequired[BusyCategory]
+    # What the entry is called. Demo data only, for the same reason as `category`: freeBusy
+    # never returns it. Nothing is sent to the model, and nothing is stored — it is read from
+    # the demo bundle and shown on hover so a demo can point at a real commitment.
+    title: NotRequired[str]
 
 
 class CalendarBusy(DatedEvidence):

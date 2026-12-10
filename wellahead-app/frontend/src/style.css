@@ -116,7 +116,7 @@ h3 { font-size: .95rem; font-weight: 700; }
 }
 .section-heading h2 + p { margin-top: .15rem; }
 .dashboard-body { display: grid; gap: .85rem; grid-template-columns: minmax(0, 21rem) minmax(0, 1fr); align-items: start; }
-.dashboard-main { display: grid; gap: .85rem; min-width: 0; }
+.dashboard-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: .85rem; min-width: 0; }
 
 /* Header cards naming the data in play. */
 .source-cards { display: flex; flex-wrap: wrap; gap: .45rem; }
@@ -235,6 +235,11 @@ table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .8
 th, td { padding: .4rem .45rem; text-align: left; border-bottom: 1px solid #e8ece6; }
 thead th { background: #f1f5f1; font-weight: 700; }
 tbody th { font-weight: 600; }
+.records-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.records-scroll { max-height: 11rem; overflow: auto; overscroll-behavior: contain; }
+.records-scroll thead th { position: sticky; top: 0; }
+.trend-details { margin-top: .5rem; font-size: .81rem; color: var(--muted); }
+.trend-details summary { margin-bottom: .35rem; }
 
 /* Trends: two charts visible, the rest behind a scroll. */
 .trend-scroll { max-height: 19.5rem; overflow-y: auto; overscroll-behavior: contain; }
@@ -261,8 +266,30 @@ tbody th { font-weight: 600; }
 .empty { padding: .65rem .7rem; border-radius: .5rem; color: var(--muted); background: #f2f5f0; font-size: .86rem; }
 
 /* Stacked availability chart. */
-.chart-legend { list-style: none; padding: 0; margin: 0 0 .6rem; display: flex; flex-wrap: wrap; gap: .3rem .75rem; font-size: .76rem; color: var(--muted); }
-.chart-legend li { display: flex; align-items: center; gap: .3rem; }
+.chart-legend { margin: 0 0 .6rem; display: flex; flex-wrap: wrap; gap: .3rem .75rem; font-size: .76rem; color: var(--muted); }
+.chart-legend > span { display: flex; align-items: center; gap: .3rem; }
+.calendar-form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+.calendar-form label { display: grid; min-width: 7.5rem; flex: 1 1 7.5rem; gap: .22rem; font-size: .8rem; font-weight: 660; }
+.calendar-form button { min-height: 2.15rem; }
+.calendar-result { display: grid; gap: .35rem; margin-top: .75rem; }
+.busy-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: .35rem;
+  max-height: 7rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.busy-list li {
+  border-inline-start: .2rem solid #65947e;
+  border-radius: .36rem;
+  background: #edf3ee;
+  padding: .4rem .55rem;
+  font-size: .84rem;
+  font-weight: 650;
+}
 .stack-chart { display: flex; gap: .5rem; }
 .stack-axis {
   display: flex;
@@ -308,6 +335,7 @@ tbody th { font-weight: 600; }
 
 @media (max-width: 860px) {
   .dashboard-body { grid-template-columns: 1fr; }
+  .dashboard-main { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
   .topbar-inner, main { width: calc(100% - 2rem); }
@@ -317,4 +345,5 @@ tbody th { font-weight: 600; }
   .goal-actions button { padding-inline: .5rem; }
   .dashboard-heading button { max-width: 8rem; }
   .source-card { flex: 1 1 100%; }
+  .records-actions { align-items: start; flex-direction: column; }
 }

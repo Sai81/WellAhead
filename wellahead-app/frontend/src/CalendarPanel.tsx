@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import {
   api, formatDate, offsetDate,
   WINDOWS, type BusyCategory, type CalendarBusy, type Session, type Window,
@@ -88,7 +88,10 @@ export function CalendarPanel({ session, onLoaded }: {
   onLoaded?: (calendar: CalendarBusy) => void
 }) {
   const [days, setDays] = useState<Window>(14)
+  const [start, setStart] = useState(session.today)
+  const [end, setEnd] = useState(offsetDate(session.today, 3))
   const [calendar, setCalendar] = useState<CalendarBusy>()
+  const [lookup, setLookup] = useState<CalendarBusy>()
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
   const [hover, setHover] = useState<{ column: number; slice: string } | null>(null)
@@ -102,6 +105,7 @@ export function CalendarPanel({ session, onLoaded }: {
     })
     setPending(true)
     setHover(null)
+    setLookup(undefined)
     void api<CalendarBusy>('/calendar/busy?' + query, { signal: controller.signal }).then(
       data => { setCalendar(data); setError(''); setPending(false); onLoaded?.(data) },
       problem => {
@@ -111,18 +115,42 @@ export function CalendarPanel({ session, onLoaded }: {
     return () => controller.abort()
   }, [session.today, session.timezone, days])
 
+  async function load(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setPending(true)
+    setLookup(undefined)
+    setError('')
+    try {
+      const query = new URLSearchParams({
+        start_date: start,
+        end_date: offsetDate(end, 1),
+        timezone: session.timezone,
+      })
+      setLookup(await api<CalendarBusy>('/calendar/busy?' + query))
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : 'Calendar could not be loaded.')
+    } finally {
+      setPending(false)
+    }
+  }
+
   const chart = calendar?.busy ? columns(calendar.busy, session.today, days, session.timezone) : []
   const present = CATEGORIES.filter(category =>
     chart.some(column => column.slices.some(slice => slice.id === category.id)))
   const uncategorised = chart.some(column => column.slices.some(slice => slice.id === UNCATEGORISED))
   const tip = hover ? chart[hover.column]?.slices.find(slice => slice.id === hover.slice) : undefined
+  const result = lookup ?? calendar
+  const format = new Intl.DateTimeFormat(undefined, {
+    timeZone: session.timezone, dateStyle: 'medium', timeStyle: 'short',
+  })
 
   return <section className="panel calendar-panel" aria-labelledby="calendar-title">
     <div className="section-heading">
       <div>
-        <h2 id="calendar-title">Open time, next {days} days</h2>
+        <h2 id="calendar-title">Calendar availability</h2>
         <p className="muted small">
-          Hours between 8 AM and 8 PM{present.length ? ', by what kind of commitment it is' : ''}.
+          Open time, next {days} days · Hours between 8 AM and 8 PM
+          {present.length ? ', by what kind of commitment it is' : ''}.
         </p>
       </div>
       <div className="window-toggle" role="group" aria-label="Days ahead">
@@ -131,19 +159,27 @@ export function CalendarPanel({ session, onLoaded }: {
       </div>
     </div>
 
+    <form className="calendar-form" onSubmit={load}>
+      <label>Start date <input type="date" value={start}
+        onChange={event => setStart(event.target.value)} required /></label>
+      <label>End date <input type="date" min={start || undefined} value={end}
+        onChange={event => setEnd(event.target.value)} required /></label>
+      <button disabled={pending} className="secondary">Read calendar</button>
+    </form>
+
     {pending && !calendar && <p className="empty" role="status">Checking calendar…</p>}
     {error && <p role="alert">{error}</p>}
     {calendar && calendar.busy === null &&
       <p className="warning">Availability unknown ({calendar.error_code}).</p>}
 
     {calendar?.busy && <>
-      <ul className="chart-legend">
-        {present.map(category => <li key={category.id}>
+      <div className="chart-legend">
+        {present.map(category => <span key={category.id}>
           <span className={`metric-dot cat-dot--${category.id}`} aria-hidden="true" />{category.name}
-        </li>)}
-        {uncategorised && <li><span className="metric-dot cat-dot--booked" aria-hidden="true" />Booked</li>}
-        <li><span className="metric-dot cat-dot--open" aria-hidden="true" />Open</li>
-      </ul>
+        </span>)}
+        {uncategorised && <span><span className="metric-dot cat-dot--booked" aria-hidden="true" />Booked</span>}
+        <span><span className="metric-dot cat-dot--open" aria-hidden="true" />Open</span>
+      </div>
 
       <div className="stack-chart">
         <div className="stack-axis" aria-hidden="true"><span>12h</span><span>6h</span><span>0</span></div>
@@ -179,5 +215,22 @@ export function CalendarPanel({ session, onLoaded }: {
           : 'Your calendar returns busy times only, so blocks are not split by kind here.'}
       </p>
     </>}
+
+    {result && <div className="calendar-result" aria-live="polite">
+      {lookup && <p className="small muted">
+        {formatDate(lookup.start_date)} – {formatDate(offsetDate(lookup.end_date, -1))}
+      </p>}
+      {result.busy === null
+        ? <p className="warning">Availability unknown ({result.error_code}).</p>
+        : result.busy.length === 0
+          ? <p className="empty">No busy periods returned for these dates.</p>
+          : <ul className="busy-list" aria-label="Busy periods"
+              tabIndex={result.busy.length > 3 ? 0 : undefined}>
+              {result.busy.map(period => <li key={period.start}>
+                {format.formatRange(new Date(period.start), new Date(period.end))}
+              </li>)}
+            </ul>}
+      {result.fetched_at && <p className="small muted">Checked {format.format(new Date(result.fetched_at))}</p>}
+    </div>}
   </section>
 }

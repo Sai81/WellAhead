@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { formatDate, WINDOWS, type HealthDays, type Metric, type Window } from './api'
+import { formatDate, offsetDate, WINDOWS, type HealthDays, type Metric, type Window } from './api'
 import { formatMetric, path, series } from './charts'
 
 const METRICS: { id: Metric; name: string; value: (day: HealthDays['days'][number]) => number | null }[] = [
@@ -59,21 +59,31 @@ export function RecordsPanel({ health, timezone, loadFailed }: {
   health?: HealthDays; timezone: string; loadFailed: boolean
 }) {
   const [days, setDays] = useState<Window>(14)
+  const [showHistory, setShowHistory] = useState(false)
   const window = health ? health.days.slice(Math.max(0, health.days.length - days)) : []
   const dates = window.map(day => formatDate(day.date))
+  const historyDays = health ? [...health.days].reverse() : []
+  const recordedDays = historyDays.filter(day => day.steps !== null || day.sleep_minutes !== null)
+  const rows = showHistory ? historyDays : recordedDays.slice(0, 4)
   const timestamp = new Intl.DateTimeFormat(undefined, { timeZone: timezone, dateStyle: 'medium', timeStyle: 'short' })
 
   return <section className="panel records-panel" aria-labelledby="records-title">
     <div className="section-heading">
       <div>
-        <h2 id="records-title">Last {days} days</h2>
-        {window.length > 0 && <p className="muted small">
-          {formatDate(window[0].date)} – {formatDate(window[window.length - 1].date)}
+        <h2 id="records-title">Recent records</h2>
+        {health && <p className="muted small">
+          {formatDate(health.start_date)} – {formatDate(offsetDate(health.end_date, -1))}
         </p>}
       </div>
-      <div className="window-toggle" role="group" aria-label="Days of history">
-        {WINDOWS.map(choice => <button key={choice} type="button" className="window-option"
-          aria-pressed={days === choice} onClick={() => setDays(choice)}>{choice}d</button>)}
+      <div className="records-actions">
+        {health && <button className="secondary" type="button" aria-expanded={showHistory}
+          aria-controls="records-table" onClick={() => setShowHistory(!showHistory)}>
+          {showHistory ? 'Hide history' : `View all ${historyDays.length} days`}
+        </button>}
+        <div className="window-toggle" role="group" aria-label="Days of history">
+          {WINDOWS.map(choice => <button key={choice} type="button" className="window-option"
+            aria-pressed={days === choice} onClick={() => setDays(choice)}>{choice}d</button>)}
+        </div>
       </div>
     </div>
 
@@ -85,11 +95,26 @@ export function RecordsPanel({ health, timezone, loadFailed }: {
           {metric.name} refresh failed ({health.streams[metric.id].error_code}).
         </p>,
       )}
-      <div className="trend-scroll" tabIndex={0} role="region" aria-label="Daily trends">
-        {METRICS.map(metric => <Trend key={metric.id} name={metric.name} metric={metric.id}
-          unit={health.units[metric.id]} dates={dates}
-          values={window.map(day => metric.value(day))} />)}
+      <div id="records-table" className={showHistory ? 'records-scroll' : undefined}
+        role={showHistory ? 'region' : undefined} aria-label={showHistory ? 'Daily record history' : undefined}
+        tabIndex={showHistory ? 0 : undefined}>
+        {rows.length ? <table>
+          <thead><tr><th scope="col">Date</th><th scope="col">Steps</th><th scope="col">Sleep <span className="muted">(min)</span></th></tr></thead>
+          <tbody>{rows.map(day => <tr key={day.date}>
+            <th scope="row"><time dateTime={day.date}>{formatDate(day.date)}</time></th>
+            <td>{day.steps?.toLocaleString() ?? <span className="muted">No record</span>}</td>
+            <td>{day.sleep_minutes ?? <span className="muted">No record</span>}</td>
+          </tr>)}</tbody>
+        </table> : <p className="empty">No wearable records in this period.</p>}
       </div>
+      <details className="trend-details">
+        <summary>Trends · last {days} days</summary>
+        <div className="trend-scroll" tabIndex={0} role="region" aria-label="Daily trends">
+          {METRICS.map(metric => <Trend key={metric.id} name={metric.name} metric={metric.id}
+            unit={health.units[metric.id]} dates={dates}
+            values={window.map(day => metric.value(day))} />)}
+        </div>
+      </details>
       {health.mode === 'live' && <details className="sync-details">
         <summary>Last checked</summary>
         <ul>{METRICS.map(metric => {

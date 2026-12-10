@@ -3,16 +3,19 @@ import { api, write, type Session } from '../api'
 
 export type TimeWindow = 'morning' | 'midday' | 'afternoon' | 'evening'
 export type Preference = { window: TimeWindow; stance: 'avoid' | 'prefer'; label: string; note?: string | null }
+type Previous = Preference & { replaced_at: string; replaced_by: string | null }
 
 const CHANGED = 'wellahead:timing-preferences'
 
 /** Saved timing preferences, with a way to remove each. Hidden when there are none. */
 export function TimingPreferences({ session }: { session: Session }) {
   const [saved, setSaved] = useState<Preference[]>([])
+  const [previous, setPrevious] = useState<Previous[]>([])
 
   useEffect(() => {
-    const load = () => api<{ preferences: Preference[] }>('/feedback/preferences')
-      .then(res => setSaved(res.preferences)).catch(() => setSaved([]))
+    const load = () => api<{ preferences: Preference[]; previous?: Previous[] }>('/feedback/preferences')
+      .then(res => { setSaved(res.preferences); setPrevious(res.previous ?? []) })
+      .catch(() => { setSaved([]); setPrevious([]) })
     void load()
     window.addEventListener(CHANGED, load)
     return () => window.removeEventListener(CHANGED, load)
@@ -20,9 +23,12 @@ export function TimingPreferences({ session }: { session: Session }) {
 
   async function remove(window_: TimeWindow) {
     await write(`/feedback/preferences/${window_}`, 'DELETE', session).catch(() => undefined)
-    setSaved(current => current.filter(p => p.window !== window_))
+    window.dispatchEvent(new Event(CHANGED))  // reloads, so the removed one shows as previous
   }
 
+  // Only changes are listed as previous (the latest per part of the day), to keep this short.
+  const changed = previous.filter(p => p.replaced_by)
+    .filter((p, i, all) => all.findIndex(q => q.window === p.window) === i)
   if (!saved.length) return null
   return <section className="panel rx-card fb-saved" aria-label="Your timing preferences">
     <h2 className="small">Your timing preferences</h2>
@@ -33,13 +39,16 @@ export function TimingPreferences({ session }: { session: Session }) {
         <button type="button" className="plain" aria-label={`Remove ${p.label}`} onClick={() => remove(p.window)}>✕</button>
       </li>)}
     </ul>
+    {changed.length > 0 && <p className="muted small fb-previous">
+      Before: {changed.map(p => `${p.label.toLowerCase()} (now ${p.replaced_by!.toLowerCase()})`).join(', ')}
+    </p>}
   </section>
 }
 
 
 /** "Remember … for future plans?" with Save / No thanks. Saved ones show in the sidebar right away. */
 export function RememberPreferences({ preferences, session, onDone }: {
-  preferences: { window: string; stance: 'avoid' | 'prefer'; label: string }[]
+  preferences: { window: string; stance: 'avoid' | 'prefer'; label: string; replaces?: string | null }[]
   session: Session
   onDone: (saved: boolean) => void
 }) {
@@ -56,7 +65,10 @@ export function RememberPreferences({ preferences, session, onDone }: {
     }
   }
   return <div className="rx-remember" role="group" aria-label="Remember for future plans">
-    <span>Remember <strong>{preferences.map(p => p.label.toLowerCase()).join(' and ')}</strong> for future plans?</span>
+    <span>Remember <strong>{preferences.map(p => p.label.toLowerCase()).join(' and ')}</strong> for future plans?
+      {preferences.filter(p => p.replaces).map(p =>
+        <span key={p.window} className="muted small"> This changes your saved “{p.replaces!.toLowerCase()}”.</span>)}
+    </span>
     <button type="button" className="rx-chip rx-small rx-on" onClick={save}>Save</button>
     <button type="button" className="rx-chip rx-small" onClick={() => onDone(false)}>No thanks</button>
     {problem && <p className="warning small" role="alert">{problem}</p>}

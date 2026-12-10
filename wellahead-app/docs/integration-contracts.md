@@ -87,7 +87,7 @@ How the questions and new times work:
 
 Once a started reactive plan reaches its check-in time (7pm on the plan's last day, `reactive.follow_up_time`), Back on track shows **"How did your plan go?"** (`backend/app/checkin.py`, `checkin_coach.py`, `checkin_routes.py`, migrations 008 and 009; screen side `frontend/src/feedback/CheckInCard.tsx`). Demo mode shows it straight after the plan starts.
 
-1. **How each item went.** For each item the student picks *Did it*, *Skipped it* or *Didn't fit after all*. `POST /api/v1/feedback/outcomes` saves them, once per plan.
+1. **How each item went.** For each item the student picks *Did it* or *Didn't do it* (saved as `done` or `skipped`). `POST /api/v1/feedback/outcomes` saves them, once per plan.
 2. **Missed items.** A self-compassion opening line appears, then **"What got in the way?"** opens inside that item. Each option is a COM-B barrier:
    - *Something else took that time*: opportunity
    - *I was too tired*: capability
@@ -95,7 +95,7 @@ Once a started reactive plan reaches its check-in time (7pm on the plan's last d
    - *The place or weather didn't work*: opportunity
 3. **Reflection and follow-up.** After the barrier, a one-line reflection in motivational-interviewing style, then one follow-up question tied to a BCT Taxonomy v1 technique: problem solving (1.2), graded tasks (8.7), social support (3.1) or restructuring the environment (12.1).
 4. **Done items.** An affirmation, then an optional "How should it go next time?" (keep it the same, a bit longer, a bit easier).
-5. **Learned preferences.** The check-in also looks for a timing preference (`checkin_coach.learned_preferences`): *Something else took that time* + *Usually* means avoid that item's part of the day; *I was too tired* + a time of most energy means prefer that part of the day; and a note such as *"evenings never work for me"* is read with `detect`. Anything already saved is not offered again. The suggestion card asks **"Remember … for future plans?"** with **Save** or **No thanks**.
+5. **Learned preferences.** The check-in also looks for a timing preference (`checkin_coach.learned_preferences`): *Something else took that time* + *Usually* means avoid that item's part of the day; *I was too tired* means avoid that item's part of the day and prefer the part of the day with the most energy; and a note such as *"evenings never work for me"* is read with `detect`. Anything already saved the same way is not offered again; one that would change a saved preference says so (`replaces`). The suggestion card asks **"Remember … for future plans?"** with **Save** or **No thanks**.
 6. **Suggestions.** After saving, `POST /api/v1/feedback/reflect` turns each set of answers into a suggestion for the next plan. Each suggestion has an if-then plan (implementation intention), a backup plan for the same barrier (coping planning), a time checked against the calendar (`fit`: `fits`, `unknown`, `no_slot` or `flexible`), and the technique it is based on. The student picks **Keep for next plan** or **Not for me** (`POST /api/v1/feedback/suggestions/<id>/decision`). *It's not a priority right now* drops the item, respecting autonomy.
 
 | Route | Returns |
@@ -110,14 +110,14 @@ Once a started reactive plan reaches its check-in time (7pm on the plan's last d
 
 Students can save parts of the day to keep plans out of, or put them in (`backend/app/feedback_prefs.py`, `preference_routes.py`, migration 010; screen side `frontend/src/feedback/preferences.tsx` and the plan card).
 
-- **Where they come from.** In the schedule feedback loop, a typed reason such as *"I don't like walking in the afternoon"* is checked with `detect`. Time words (morning, midday or lunch, afternoon, evening or night) plus negation ("don't like", "too tired") mean `avoid`. Liking words ("rather", "better") mean `prefer`. A reason that names a time of day is treated as a timing (opportunity) barrier. The alternatives reply carries `detected_preferences`, and the plan card asks **"Remember avoid afternoons for future plans?"** with **Save** or **No thanks**.
+- **Where they come from.** In the schedule feedback loop, a typed reason such as *"I don't like walking in the afternoon"* is checked with `detect`. Time words (morning, midday or lunch, afternoon, evening or night) plus negation ("don't like", "too tired") mean `avoid`. Liking words ("rather", "better") mean `prefer`. A reason that names a time of day is treated as a timing (opportunity) barrier. Tapped reasons count too: *I'll be too tired then* or *I won't feel like it then* means avoid that item's part of the day, and a time picked under "Which time would suit you better?" means prefer it. The alternatives reply carries `detected_preferences`; the plan card collects them across rounds and asks **"Remember … for future plans?"** with **Save** or **No thanks** once, after the schedule is confirmed (step j).
 - **Where they come from (check-in).** See *Learned preferences* in the after-plan check-in above.
 - **Where they apply.** `feedback_prefs.apply` runs when **any new plan is built**, in both `reactive.py` and `proactive.py`: saved `avoid` windows are cut out of the free gaps, and on days where a `prefer` window is free only that window is kept (a day is never emptied). The saved list is also passed to the model in the Back on track and Look ahead planning prompts, which say to follow it, and in both schedule feedback prompts. The schedule loop's rule-based new times and check-in suggestions try preferred windows first.
-- **Where they show.** Both screens list saved preferences in the sidebar under **"Your timing preferences"**, each with a remove button.
+- **Where they show.** Both screens list saved preferences in the sidebar under **"Your timing preferences"**, each with a remove button, and a short *Before:* line for preferences that were changed.
 
 | Route | Body | Returns |
 |---|---|---|
-| `GET /api/v1/feedback/preferences` | | `{"preferences": [{"window", "stance", "label", "note"}]}` |
-| `POST /api/v1/feedback/preferences` | `{"window": "morning" \| "midday" \| "afternoon" \| "evening", "stance": "avoid" \| "prefer", "note"?}` | The saved preference. One stance per window; saving again replaces it. |
-| `DELETE /api/v1/feedback/preferences/<window>` | | `{"deleted"}` or 404 |
+| `GET /api/v1/feedback/preferences` | | `{"preferences": [{"window", "stance", "label", "note"}], "previous": [{…, "replaced_at", "replaced_by"}]}` |
+| `POST /api/v1/feedback/preferences` | `{"window": "morning" \| "midday" \| "afternoon" \| "evening", "stance": "avoid" \| "prefer", "note"?}` | The saved preference. One current stance per window; a different earlier one moves to `previous` (migration 011). |
+| `DELETE /api/v1/feedback/preferences/<window>` | | `{"deleted"}` or 404. The removed one moves to `previous` with `replaced_by: null`. |
 | `POST /api/v1/feedback/preferences/detect` | `{"text"}` | `{"matches": [{"window", "stance", "label"}]}` |

@@ -18,6 +18,7 @@ const message = (problem: unknown, fallback: string) => (problem instanceof Erro
  *   j) everything fits -> `onStartPlan` (the journey ends),
  *   k) anything doesn't -> a) b) COM-B questions about why, under those items,
  *   c) d) answers -> new times replace those items (`onReplace`), back to e).
+ * Preferences found in the answers are offered once, after the plan is confirmed.
  */
 export function useScheduleLoop({ journey, session, sessionId, items, status, onReplace, onStartPlan, onSafety, onProblem }: {
   journey: 'reactive' | 'proactive'
@@ -53,7 +54,6 @@ export function useScheduleLoop({ journey, session, sessionId, items, status, on
     if (!sessionId || undecided > 0 || phase !== 'idle') return
     if (!infeasible.length) return onStartPlan()
     setPhase('asking')
-    setPreferences([])
     try {
       const res = await write<ScheduleQuestionsResponse>('/feedback/schedule/questions', 'POST', session,
         { journey, session_id: sessionId, item_ids: infeasible })
@@ -83,7 +83,11 @@ export function useScheduleLoop({ journey, session, sessionId, items, status, on
       if (res.status === 'safety') return onSafety(res.message)
       onReplace(res.alternatives, 'pending')
       setRoundsDone(res.round)
-      setPreferences(res.detected_preferences)
+      // Collected across rounds and offered once the plan is confirmed; a later answer wins.
+      setPreferences(current => [
+        ...current.filter(p => !res.detected_preferences.some(n => n.window === p.window)),
+        ...res.detected_preferences,
+      ])
     } catch (problem) {
       setPhase('answering')
       onProblem(message(problem, 'Couldn’t find new times.'))

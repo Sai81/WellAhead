@@ -288,22 +288,25 @@ def learned_preferences(user: str, item: dict, barrier: str, answer: str, note: 
     """Timing preferences the check-in answers point to, for the student to confirm.
 
     - "Something else took that time" + "Usually" -> avoid that part of the day
-    - "I was too tired" + a part of the day with more energy -> prefer that part of the day
+    - "I was too tired" -> avoid that item's part of the day, and prefer the part of the
+      day they say they have the most energy
     - a note that names a part of the day ("afternoons never work") -> what it says
-    Preferences already saved the same way are left out.
+    Preferences already saved the same way are left out; a change says what it replaces.
     """
     found: dict[str, str] = {}
     if barrier == "schedule_clash" and answer == "usually" and item.get("start"):
         window = _window_of(dt.datetime.fromisoformat(item["start"]).astimezone(ZoneInfo(tz)))
         if window:
             found[window] = "avoid"
+    if barrier == "low_energy" and item.get("start"):  # too tired at that time of day
+        window = _window_of(dt.datetime.fromisoformat(item["start"]).astimezone(ZoneInfo(tz)))
+        if window and window != answer:
+            found[window] = "avoid"
     if barrier == "low_energy" and answer in WINDOWS:
         found.setdefault(answer, "prefer")
     for p in feedback_prefs.detect(note) if note else []:
         found.setdefault(p["window"], p["stance"])
-    saved = {(p["window"], p["stance"]) for p in feedback_prefs.list_preferences(user)}
-    return [{"window": w, "stance": st, "label": feedback_prefs.LABELS[(st, w)]}
-            for w, st in found.items() if (w, st) not in saved]
+    return feedback_prefs.offer(user, found)
 
 
 def reflect(user: str, body: ReflectInput, clock: reactive.Clock) -> dict:

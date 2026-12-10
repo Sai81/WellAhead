@@ -192,14 +192,25 @@ def test_usually_taken_offers_to_avoid_that_part_of_the_day(browser):
     session_id, items = checked_in(client, headers)
     reply = reflect(client, headers, session_id, items[0]["id"], "schedule_clash", "usually").json
     assert reply["suggested_preferences"] == [
-        {"window": "midday", "stance": "avoid", "label": "Avoid midday"}]  # the walk was at 1pm
+        {"window": "midday", "stance": "avoid", "label": "Avoid midday", "replaces": None}]  # 1pm walk
 
 
-def test_more_energy_in_the_morning_offers_prefer_mornings(browser):
+def test_too_tired_offers_to_move_to_the_time_with_more_energy(browser):
     client, headers = browser
     session_id, items = checked_in(client, headers)
     reply = reflect(client, headers, session_id, items[0]["id"], "low_energy", "morning").json
-    assert [p["label"] for p in reply["suggested_preferences"]] == ["Prefer mornings"]
+    assert [p["label"] for p in reply["suggested_preferences"]] == [
+        "Avoid midday", "Prefer mornings"]  # tired at the 1pm walk, more energy in the morning
+
+
+def test_a_change_says_what_it_replaces(browser):
+    client, headers = browser
+    session_id, items = checked_in(client, headers)
+    client.post(f"{ROUTE}/preferences", headers=headers,
+                json={"window": "midday", "stance": "prefer"})
+    reply = reflect(client, headers, session_id, items[0]["id"], "schedule_clash", "usually").json
+    assert reply["suggested_preferences"] == [
+        {"window": "midday", "stance": "avoid", "label": "Avoid midday", "replaces": "Prefer midday"}]
 
 
 def test_a_note_about_timing_is_learned_too(browser):

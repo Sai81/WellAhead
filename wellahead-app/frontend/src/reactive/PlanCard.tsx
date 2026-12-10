@@ -82,7 +82,7 @@ export function PlanCard({ items, status, phase: journeyPhase, followUpAt, sessi
       })}
     </ul>
 
-    {preferences.length > 0 && reviewing && <RememberPreferences preferences={preferences} session={session} onDone={onPreferencesDone} />}
+    {preferences.length > 0 && phase === 'started' && <RememberPreferences preferences={preferences} session={session} onDone={onPreferencesDone} />}
 
     {(reviewing || busy || answering) && <div className="rx-start">
       {answering || phase === 'round_working'

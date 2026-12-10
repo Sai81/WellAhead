@@ -34,14 +34,13 @@ type Reflection = {
   technique: { code: string; name: string } | null
   message: string
   suggestion: Suggestion | null
-  suggested_preferences?: { window: string; stance: 'avoid' | 'prefer'; label: string }[]
+  suggested_preferences?: { window: string; stance: 'avoid' | 'prefer'; label: string; replaces?: string | null }[]
 }
 type Decision = 'kept' | 'dismissed'
 
 const OUTCOMES: { id: Outcome; label: string }[] = [
   { id: 'done', label: 'Did it' },
-  { id: 'skipped', label: 'Skipped it' },
-  { id: 'did_not_fit', label: 'Didn’t fit after all' },
+  { id: 'skipped', label: 'Didn’t do it' },  // one "missed" choice; the reasons come next
 ]
 
 const FIT_NOTE: Record<Suggestion['fit'], string> = {
@@ -83,7 +82,7 @@ export function CheckIns({ session, refreshKey }: { session: Session; refreshKey
 }
 
 /**
- * The check-in. Picking "Skipped it" or "Didn't fit" opens the barrier question for that item
+ * The check-in. Picking "Didn't do it" opens the barrier question for that item
  * straight away; the follow-up question appears once a barrier is picked. Saving stores the
  * outcomes, then turns each item's answers into a suggestion to keep or dismiss.
  */

@@ -18,7 +18,8 @@ def require_user():
 
 @blueprint.get("")
 def preferences():
-    return {"preferences": feedback_prefs.list_preferences(g.user_id)}
+    return {"preferences": feedback_prefs.list_preferences(g.user_id),
+            "previous": feedback_prefs.previous_preferences(g.user_id)}
 
 
 @blueprint.post("/detect")
@@ -35,6 +36,6 @@ def save():
 
 @blueprint.delete("/<window>")
 def remove(window: str):
-    if not feedback_prefs.delete_preference(g.user_id, window):
+    if not feedback_prefs.delete_preference(g.user_id, window, _clock().now):
         return {"error": {"code": "not_found", "message": "That preference is not saved."}}, 404
     return {"deleted": window}

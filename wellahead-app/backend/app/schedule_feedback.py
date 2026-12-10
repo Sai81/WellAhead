@@ -508,13 +508,40 @@ def finish_round(user: str, round_id: str, body: AnswersInput, clock: reactive.C
         db.execute("UPDATE schedule_rounds SET answers = ?, alternatives = ?, written_by = ? "
                    "WHERE id = ?", (json.dumps(user_feedback), json.dumps(alternatives),
                                     json.dumps(written_by), round_id))
-    typed = " ".join(f["free_text"] for f in user_feedback if f["free_text"])
     return {
         "status": "alternatives", "round": rnd["round"], "alternatives": alternatives,
         "source": "model" if from_model and len(from_model) == len(infeasible) else "rules",
-        # Timing preferences in typed reasons, offered as "Remember for future plans?"
-        "detected_preferences": feedback_prefs.detect(typed) if typed else [],
+        # Offered as "Remember for future plans?"; nothing is saved until the student says so.
+        "detected_preferences": learned_preferences(user, infeasible, user_feedback, clock.timezone),
     }
+
+
+# "Why" answers that are about the time of day itself, not a one-off clash.
+TIME_OF_DAY_REASONS = {"tired", "mood"}
+
+
+def learned_preferences(user: str, infeasible: dict, feedback: list[dict], tz: str) -> list[dict]:
+    """Timing preferences the answers point to.
+
+    - a typed reason that names a part of the day ("I don't like walking in the afternoon")
+    - "I'll be too tired then" or "I won't feel like it then" -> avoid that item's part of the day
+    - "Which time would suit you better?" -> Morning, Midday, ... -> prefer it
+    Preferences already saved the same way are left out; a change says what it replaces.
+    """
+    found: dict[str, str] = {}
+    for f in feedback:
+        for p in feedback_prefs.detect(f["free_text"]) if f["free_text"] else []:
+            found.setdefault(p["window"], p["stance"])
+    for f in feedback:
+        item = infeasible.get(f["item_id"], {})
+        if f["kind"] == "why" and f["option_id"] in TIME_OF_DAY_REASONS and item.get("start"):
+            hour = dt.datetime.fromisoformat(item["start"]).astimezone(ZoneInfo(tz)).hour
+            window = next((w for w, (lo, hi) in TIME_WINDOWS.items() if lo <= hour < hi), None)
+            if window:
+                found.setdefault(window, "avoid")
+        if f["kind"] == "when" and f["option_id"] in TIME_WINDOWS:
+            found.setdefault(f["option_id"], "prefer")
+    return feedback_prefs.offer(user, found)
 
 
 def validate_alternatives(raw: list, *, infeasible: dict, others: list, rejected: set,

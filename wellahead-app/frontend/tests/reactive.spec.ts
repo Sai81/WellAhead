@@ -109,11 +109,12 @@ test('after starting a plan the student can check in on how it went', async ({ p
   const save = checkIn.getByRole('button', { name: 'Save check-in' })
   await expect(save).toBeDisabled()
   const rows = checkIn.getByRole('listitem')
+  await expect(rows.nth(0).getByRole('button', { name: /Did it|Didn’t do it/ })).toHaveCount(2)  // just two choices
 
   // Done items get an optional question; missed items open the barrier question right away.
   await rows.nth(0).getByRole('button', { name: 'Did it' }).click()
   await rows.nth(0).getByRole('button', { name: 'Keep it the same' }).click()
-  await rows.nth(1).getByRole('button', { name: 'Didn’t fit after all' }).click()
+  await rows.nth(1).getByRole('button', { name: 'Didn’t do it' }).click()
   await expect(checkIn).toContainText('Plans that meet a real week')
   await expect(rows.nth(1).getByRole('button', { name: 'It slipped my mind' })).toHaveCount(0)
   await rows.nth(1).getByRole('button', { name: 'Something else took that time' }).click()
@@ -161,7 +162,13 @@ test('a typed reason can be saved as a timing preference that shapes plans', asy
   await asked.getByRole('button', { name: 'Any free time' }).click()
   await plan.getByRole('button', { name: 'Find a new time' }).click()
 
+  // The question waits until the schedule is confirmed.
   const remember = plan.getByRole('group', { name: 'Remember for future plans' })
+  await expect(items.nth(0)).toContainText('New time')
+  await expect(remember).toHaveCount(0)
+  await items.nth(0).getByRole('button', { name: 'Looks good' }).click()
+  await plan.getByRole('button', { name: 'Start 3-day plan' }).click()
+  await expect(plan.getByRole('status').filter({ hasText: 'Plan started' })).toBeVisible()
   await expect(remember).toContainText('Remember avoid afternoons for future plans?')
   await remember.getByRole('button', { name: 'Save' }).click()
   await expect(remember).toHaveCount(0)

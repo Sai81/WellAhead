@@ -134,3 +134,21 @@ def test_both_planning_prompts_include_saved_preferences():
     proactive_context.update(today="2026-11-30", timezone="UTC", window={}, preferences=saved)
     prompt = proactive_agent.second_prompt(proactive_context)
     assert "Avoid afternoons" in prompt and "saved timing preferences" in prompt
+
+
+def test_a_changed_preference_keeps_the_old_one_as_previous(browser):
+    client, headers = browser
+    route = "/api/v1/feedback/preferences"
+    client.post(route, headers=headers, json={"window": "afternoon", "stance": "avoid"})
+    client.post(route, headers=headers, json={"window": "afternoon", "stance": "avoid"})  # same: no history
+    client.post(route, headers=headers, json={"window": "afternoon", "stance": "prefer"})
+    body = client.get(route).json
+    assert [p["label"] for p in body["preferences"]] == ["Prefer afternoons"]  # the current one
+    assert [(p["label"], p["replaced_by"]) for p in body["previous"]] == [
+        ("Avoid afternoons", "Prefer afternoons")]
+
+    client.delete(f"{route}/afternoon", headers=headers)
+    body = client.get(route).json
+    assert body["preferences"] == []
+    assert [(p["label"], p["replaced_by"]) for p in body["previous"]] == [
+        ("Prefer afternoons", None), ("Avoid afternoons", "Prefer afternoons")]

@@ -88,9 +88,23 @@ def list_preferences(user: str) -> list[dict]:
             for r in rows]
 
 
+def _archive(db, user: str, window: str, replaced_by: str | None, now: str) -> bool:
+    """Move the current preference for `window` to previous_timing_preferences."""
+    row = db.execute("SELECT stance, note, created_at FROM timing_preferences "
+                     "WHERE user_id = ? AND time_window = ?", (user, window)).fetchone()
+    if not row or row["stance"] == replaced_by:
+        return False
+    db.execute("INSERT INTO previous_timing_preferences (user_id, time_window, stance, note, "
+               "created_at, replaced_at, replaced_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
+               (user, window, row["stance"], row["note"], row["created_at"], now, replaced_by))
+    return True
+
+
 def save_preference(user: str, body: PreferenceInput, now: dt.datetime) -> dict:
+    """Save the current preference for a part of the day. A different earlier one is kept as previous."""
     note = (body.note or "").strip() or None
     with transaction(database(), write=True) as db:
+        _archive(db, user, body.window, body.stance, now.isoformat())
         db.execute(
             "INSERT INTO timing_preferences (user_id, time_window, stance, note, created_at) "
             "VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_id, time_window) DO UPDATE SET "
@@ -100,11 +114,44 @@ def save_preference(user: str, body: PreferenceInput, now: dt.datetime) -> dict:
     return {"window": body.window, "stance": body.stance, "label": LABELS[(body.stance, body.window)]}
 
 
-def delete_preference(user: str, window: str) -> bool:
+def delete_preference(user: str, window: str, now: dt.datetime) -> bool:
     with transaction(database(), write=True) as db:
+        _archive(db, user, window, None, now.isoformat())
         return db.execute(
             "DELETE FROM timing_preferences WHERE user_id = ? AND time_window = ?", (user, window)
         ).rowcount > 0
+
+
+def previous_preferences(user: str) -> list[dict]:
+    """Earlier preferences, newest first, with what replaced them."""
+    with transaction(database()) as db:
+        rows = db.execute(
+            "SELECT time_window, stance, note, created_at, replaced_at, replaced_by "
+            "FROM previous_timing_preferences WHERE user_id = ? ORDER BY replaced_at DESC, id DESC",
+            (user,),
+        ).fetchall()
+    return [{"window": r["time_window"], "stance": r["stance"], "note": r["note"],
+             "label": LABELS[(r["stance"], r["time_window"])], "created_at": r["created_at"],
+             "replaced_at": r["replaced_at"],
+             "replaced_by": LABELS[(r["replaced_by"], r["time_window"])] if r["replaced_by"] else None}
+            for r in rows]
+
+
+def offer(user: str, found: dict[str, str]) -> list[dict]:
+    """Preferences to offer as "Remember … for future plans?", from {window: stance}.
+
+    Ones already saved the same way are left out. One that would change a saved
+    preference says which (`replaces`), so the student sees it is a change.
+    """
+    current = {p["window"]: p for p in list_preferences(user)}
+    out = []
+    for window, stance in found.items():
+        old = current.get(window)
+        if old and old["stance"] == stance:
+            continue
+        out.append({"window": window, "stance": stance, "label": LABELS[(stance, window)],
+                    "replaces": old["label"] if old else None})
+    return out
 
 
 def avoided(user: str) -> set[str]:

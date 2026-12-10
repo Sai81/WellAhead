@@ -87,7 +87,8 @@ export function ReactiveView({ session }: { session: Session }) {
           case 'comparison':
             return <ComparisonCard key={step.id} window={step.window} comparisons={step.comparisons} />
           case 'calendar':
-            return <CalendarStrip key={step.id} calendar={step.calendar} />
+            return <CalendarStrip key={step.id} calendar={step.calendar}
+              comparisons={state.timeline.find(s => s.kind === 'comparison')?.comparisons ?? []} />
           case 'questions':
             return <QuestionsCard key={step.id} questions={step.questions} answers={state.answers}
               editable={state.phase === 'awaiting_answers'} canSubmit={flow.canSubmit}

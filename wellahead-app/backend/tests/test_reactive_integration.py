@@ -211,3 +211,19 @@ def test_start_rechecks_the_calendar(browser, monkeypatch):
     reply = client.post(f"{ROUTE}/start", headers=headers,
                         json={"session_id": result["session_id"]})
     assert reply.status_code == 409 and reply.json["error"]["code"] == "calendar_conflict"
+
+
+def test_comparisons_carry_a_day_by_day_history_for_charts(browser):
+    client, headers = browser
+    result = diagnose(client, headers, n_days=5).json
+    for comparison in result["comparisons"]:
+        history = comparison["history"]
+        periods = [day["period"] for day in history]
+        assert history[0]["date"] == result["reference"]["start_date"]
+        assert periods.count("usual") == 14 and periods.count("recent") == 5
+        assert periods.count("between") == 2  # n under 7 leaves a gap before Your usual
+        assert [d["value"] for d in history if d["period"] == "recent"] == [
+            d["value"] for d in comparison["daily"]
+        ]
+    steps = result["comparisons"][0]["history"]
+    assert any(day["value"] is None for day in steps)  # missing stays missing

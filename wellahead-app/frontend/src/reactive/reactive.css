@@ -28,8 +28,8 @@
 
 /* What changed */
 .rx-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
-@media (max-width: 560px) { .rx-metrics { grid-template-columns: 1fr; } }
-.rx-metric { border: 1px solid var(--border); border-radius: .75rem; padding: .7rem .8rem; display: grid; gap: .2rem; }
+@media (max-width: 560px) { .rx-metrics { grid-template-columns: minmax(0, 1fr); } }
+.rx-metric { min-width: 0; border: 1px solid var(--border); border-radius: .75rem; padding: .7rem .8rem; display: grid; gap: .2rem; }
 .rx-flagged { background: #fff6e8; border-color: #efd2a3; }
 .rx-metric-top { display: flex; justify-content: space-between; font-size: .8rem; color: var(--muted); }
 .rx-flagged .rx-metric-top strong { color: #8a4b0f; }
@@ -39,9 +39,68 @@
 /* Calendar strip */
 .rx-cal { display: grid; gap: .4rem; }
 .rx-cal-day { display: grid; gap: .3rem; }
-.rx-cal-col { position: relative; height: 6.5rem; border-radius: .45rem; background: #eef2ec; overflow: hidden; }
-.rx-cal-block { position: absolute; inset-inline: .2rem; border-radius: .25rem; background: #65947e; }
+/* 9rem matches .stack-bar on the dashboard, so the two calendar charts stand the same height.
+   It also buys the strip about 10px an hour instead of 7, which is what a one-hour block needs
+   to read as a block rather than a line. */
+.rx-cal-col { position: relative; height: 9rem; border-radius: .45rem; background: #eef2ec; overflow: hidden; }
+.rx-cal-block {
+  position: absolute;
+  inset-inline: .2rem;
+  border-radius: .25rem;
+  outline: 2px solid transparent;
+  transition: opacity .12s, outline-color .12s;
+}
+/* The fill for a block the calendar gave no category for. :where() holds it at zero specificity
+   so a .cat-fill--* class always beats it, whichever order the bundle emits this file and
+   style.css in — with a plain .rx-cal-block selector that depends on the import order in
+   main.tsx, and reordering those two lines would silently turn the whole strip one colour. */
+:where(.rx-cal-block) { background: #65947e; }
+.rx-cal-block.is-dim { opacity: .34; }
+.rx-cal-block.is-on { outline-color: var(--ink); }
 .rx-cal-label { font-size: .75rem; text-align: center; color: var(--muted); }
+
+/* Legend and hover card for the coloured strip. */
+.rx-cal-legend {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 .5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  font-size: .73rem;
+  color: var(--muted);
+}
+.rx-cal-legend li { display: flex; align-items: center; gap: .3rem; }
+.rx-cal-key { width: .55rem; height: .55rem; border-radius: .15rem; flex: none; }
+/* No padding reserved above the strip: the card floats out of the frame on hover and overlaps
+   the legend for as long as it is shown, rather than leaving an empty band there the rest of
+   the time. Same arrangement as .stack-tip on the dashboard. */
+.rx-cal-frame { position: relative; }
+.rx-cal-tip {
+  position: absolute;
+  bottom: calc(100% + .3rem);
+  /* --tip-x is the hovered column's centre. Half the card's widest possible width is kept clear
+     at each end, so a card over the first or last day slides inward instead of off the frame. */
+  left: min(max(var(--tip-x), 7.5rem), calc(100% - 7.5rem));
+  transform: translateX(-50%);
+  z-index: 3;
+  display: grid;
+  gap: .12rem;
+  max-width: 15rem;
+  padding: .45rem .6rem;
+  border-radius: .45rem;
+  background: var(--ink);
+  color: #fff;
+  font-size: .78rem;
+  line-height: 1.35;
+  pointer-events: none;
+}
+.rx-cal-tip span { color: #c3cec7; font-size: .72rem; }
+.rx-cal-tip-cat { display: flex; align-items: center; gap: .3rem; }
+
+/* The .cat-fill--* and .cat-dot--* category colours live in style.css, which is loaded
+   globally, and are shared with the dashboard's availability chart. Defining them twice
+   would mean a palette change only half landing. */
 .rx-busy { color: var(--ink); font-weight: 700; }
 
 /* Questions */

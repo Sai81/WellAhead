@@ -89,13 +89,50 @@ def health_days(data: dict, window: DateRange) -> HealthDays:
     }
 
 
+# The dataset's own event categories, folded into the handful the dashboard colours. Eleven
+# separate colours would be unreadable, and several of them mean the same thing to a student.
+CATEGORIES = {
+    "class": "classes",
+    "lab": "classes",
+    "study": "study",
+    "exam": "exams",
+    "work": "work",
+    "interview": "work",
+    "exercise": "exercise",
+    "travel": "life",
+    "social": "life",
+    "admin": "life",
+    "health": "life",
+}
+
+
+def _labels(data: dict) -> dict[str, dict[str, str]]:
+    """Start time -> {category, title}, read from the dataset's `events`.
+
+    The busy intervals and the events are written from the same rows, so their start times match
+    exactly. Only demo data carries either: freeBusy gives times and nothing else, so on a real
+    calendar these keys are simply absent and the journey falls back to showing the time.
+    """
+    found: dict[str, dict[str, str]] = {}
+    for event in data.get("events", []):
+        bucket = CATEGORIES.get(event.get("category", ""))
+        if not bucket:
+            continue
+        labels = {"category": bucket}
+        if event.get("title"):
+            labels["title"] = event["title"]
+        found[event["start"]] = labels
+    return found
+
+
 def calendar_busy(data: dict, window: CalendarRange) -> CalendarBusy:
     """Every busy interval that overlaps the window, so a block crossing midnight is kept."""
     zone = ZoneInfo(window.timezone)
     opens = dt.datetime.combine(window.start_date, dt.time(), zone)
     closes = dt.datetime.combine(window.end_date, dt.time(), zone)
+    labels = _labels(data)
     busy = [
-        block
+        {**block, **labels.get(block["start"], {})}
         for block in [*data["calendar_past"]["busy"], *data["calendar_future"]["busy"]]
         if dt.datetime.fromisoformat(block["start"]) < closes
         and dt.datetime.fromisoformat(block["end"]) > opens

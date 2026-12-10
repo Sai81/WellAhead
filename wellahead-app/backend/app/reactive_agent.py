@@ -67,8 +67,9 @@ def first_prompt(context: dict[str, Any]) -> str:
                     "past_calendar", "busiest_days", "evening_busy_days")
     }
     return f"""You are WellAhead, a wellness assistant for university students.
-A student's recent wearable data changed compared with their usual pattern. Before suggesting
-anything, ask at most 2 short follow-up questions that would change what you recommend.
+A student's recent wearable data changed compared with their baseline: the goal they set when a
+comparison's "basis" is "goal", otherwise their usual. Before suggesting anything, ask at most
+2 short follow-up questions that would change what you recommend.
 
 How to write each question:
 - Open with one neutral observation from the data (a number, or a busy day by weekday name).
@@ -95,7 +96,8 @@ def second_prompt(context: dict[str, Any]) -> str:
     }
     data["preferences"] = context.get("preferences", [])
     return f"""You are WellAhead, a wellness assistant for university students.
-Make a small 3-day recovery plan that moves the flagged metrics back toward the student's usual.
+Make a small 3-day recovery plan that moves the flagged metrics back toward their baseline
+(the student's goal when "basis" is "goal", otherwise their usual).
 
 Rules:
 - 2 to 4 items. Each is a small, specific action that takes at most 30 minutes.
@@ -234,9 +236,9 @@ class RuleBasedAgent:
 
         steps = by_metric.get("steps")
         if steps:
-            recent, usual = steps["recent"], round(steps["usual"])
+            recent, base, word = steps["recent"], round(steps["baseline"]), steps["basis"]
             if steps["direction"] == "lower":
-                text = f"Your steps averaged {recent:,} a day, below your usual {usual:,}."
+                text = f"Your steps averaged {recent:,} a day, below your {word} {base:,}."
                 busiest = [_weekday(d["date"]) for d in context["busiest_days"][:2]]
                 if busiest:
                     verb = "was your busiest day" if len(busiest) == 1 else "were your busiest days"
@@ -252,7 +254,7 @@ class RuleBasedAgent:
                     OTHER,
                 ]
             else:
-                text = f"Your steps averaged {recent:,} a day, above your usual {usual:,}. What changed?"
+                text = f"Your steps averaged {recent:,} a day, above your {word} {base:,}. What changed?"
                 options = [
                     {"id": "walking", "label": "Walking more to get places"},
                     {"id": "exercise", "label": "Added exercise"},
@@ -267,10 +269,10 @@ class RuleBasedAgent:
 
         sleep = by_metric.get("sleep")
         if sleep:
-            recent, usual = sleep["recent"], sleep["usual"]
+            recent, base, word = sleep["recent"], sleep["baseline"], sleep["basis"]
             if sleep["direction"] == "lower":
-                text = (f"You slept about {_duration(recent)} a night, {_duration(usual - recent)} "
-                        f"less than your usual {_duration(usual)}.")
+                text = (f"You slept about {_duration(recent)} a night, {_duration(base - recent)} "
+                        f"less than your {word} {_duration(base)}.")
                 evenings = [_weekday(d) for d in context["evening_busy_days"][:2]]
                 if evenings:
                     text += f" Your calendar ran late on {_join(evenings)}."
@@ -283,8 +285,8 @@ class RuleBasedAgent:
                     OTHER,
                 ]
             else:
-                text = (f"You slept about {_duration(recent)} a night, more than your usual "
-                        f"{_duration(usual)}. Anything behind that?")
+                text = (f"You slept about {_duration(recent)} a night, more than your {word} "
+                        f"{_duration(base)}. Anything behind that?")
                 options = [{"id": "catch_up", "label": "Catching up on rest"}, UNWELL, OTHER]
             questions.append({
                 "id": "q_sleep", "text": text, "options": options, "allow_free_text": True,

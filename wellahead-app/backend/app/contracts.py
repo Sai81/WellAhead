@@ -1,5 +1,5 @@
 from datetime import date
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -36,9 +36,21 @@ class HealthDays(DatedEvidence):
     streams: dict[Metric, HealthStream]
 
 
+# The categories the dashboard groups booked time into. Google's freeBusy endpoint returns no
+# such thing, so `category` is only ever present on demo data; live blocks arrive without it and
+# the chart falls back to a single "Booked" series. Adding it for real would mean reading event
+# details, which is a wider OAuth scope than this app asks for.
+BusyCategory = Literal["classes", "study", "exams", "work", "exercise", "life"]
+
+
 class BusyInterval(TypedDict):
     start: str
     end: str
+    category: NotRequired[BusyCategory]
+    # What the entry is called. Demo data only, for the same reason as `category`: freeBusy
+    # never returns it. Nothing is sent to the model, and nothing is stored — it is read from
+    # the demo bundle and shown on hover so a demo can point at a real commitment.
+    title: NotRequired[str]
 
 
 class CalendarBusy(DatedEvidence):
@@ -61,6 +73,7 @@ class RoutineMetric(TypedDict):
 
 
 class ReferenceSettings(DatedEvidence):
+    reference_days: int
     metrics: list[RoutineMetric]
 
 
@@ -90,4 +103,5 @@ class CalendarRange(DateRange):
 
 class GoalInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    value: int = Field(strict=True, ge=0, le=100_000)
+    # At least 1: the journeys divide by the goal, so 0 would make every change undefined.
+    value: int = Field(strict=True, ge=1, le=100_000)

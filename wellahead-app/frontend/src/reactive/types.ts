@@ -7,7 +7,9 @@ export type Comparison = {
   recent: number | null
   usual: number | null
   goal: number | null
-  change: number | null // -0.37 = 37% below usual
+  baseline: number | null // what recent is compared with: the goal if set, else usual
+  basis: 'goal' | 'usual'
+  change: number | null // -0.37 = 37% below the baseline
   direction: 'lower' | 'higher' | null
   flagged: boolean
   status: 'compared' | 'no_usual' | 'too_few_days'
@@ -15,10 +17,22 @@ export type Comparison = {
   total_days: number
   required_days: number
   daily: { date: string; value: number | null }[] // null = no record, never zero
+  history?: HistoryDay[] // start of Your usual to yesterday, for charts
   evidence_id: string
 }
 
-export type DayBusy = { date: string; busy: { start: string; end: string }[]; busy_minutes: number }
+export type HistoryDay = { date: string; value: number | null; period: 'usual' | 'between' | 'recent' }
+
+import type { BusyCategory } from '../api'
+
+/**
+ * One booked block. `category` and `title` come from demo data only — Google's freeBusy
+ * endpoint returns times and nothing else, so on a real calendar both are absent and the
+ * journey falls back to showing just the time.
+ */
+export type BusyBlock = { start: string; end: string; category?: BusyCategory; title?: string }
+
+export type DayBusy = { date: string; busy: BusyBlock[]; busy_minutes: number }
 
 export type GroupedCalendar = {
   status: 'ready' | 'unavailable'

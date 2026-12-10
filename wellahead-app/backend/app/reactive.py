@@ -31,7 +31,8 @@ from .google_connection import database
 MIN_DAYS, MAX_DAYS = 3, 7
 PLAN_DAYS = 3
 MIN_RECENT_COVERAGE = 0.5
-# Relative change from "Your usual" that counts as a disruption. Tune with the team.
+# Relative change from the baseline (the goal if set, else "Your usual") that counts as a
+# disruption. Tune with the team.
 THRESHOLDS: dict[Metric, float] = {"steps": 0.20, "sleep": 0.10}
 ACTIVE_HOURS = (8, 20)
 MIN_GAP_MINUTES = 30
@@ -203,17 +204,20 @@ def busy_by_day(calendar: CalendarBusy, start: dt.date, end: dt.date, tz: str) -
     if calendar["status"] != "ready" or calendar["busy"] is None:
         return {"status": "unavailable", "error_code": calendar["error_code"], "days": None}
     zone = ZoneInfo(tz)
-    days: dict[dt.date, list[tuple[dt.datetime, dt.datetime]]] = {
+    # Each segment keeps the labels of the interval it came from, so a block split over midnight
+    # stays recognisable on both days. Live intervals have neither, and the keys stay absent.
+    days: dict[dt.date, list[tuple[dt.datetime, dt.datetime, dict]]] = {
         start + dt.timedelta(days=i): [] for i in range((end - start).days)
     }
     for interval in calendar["busy"]:
+        labels = {key: interval[key] for key in ("category", "title") if key in interval}
         first = dt.datetime.fromisoformat(interval["start"]).astimezone(zone)
         last = dt.datetime.fromisoformat(interval["end"]).astimezone(zone)
         while first < last:
             midnight = dt.datetime.combine(first.date() + dt.timedelta(days=1), dt.time.min, zone)
             segment_end = min(last, midnight)
             if first.date() in days:
-                days[first.date()].append((first, segment_end))
+                days[first.date()].append((first, segment_end, labels))
             first = segment_end
     return {
         "status": "ready",
@@ -221,8 +225,11 @@ def busy_by_day(calendar: CalendarBusy, start: dt.date, end: dt.date, tz: str) -
         "days": [
             {
                 "date": day.isoformat(),
-                "busy": [{"start": a.isoformat(), "end": b.isoformat()} for a, b in segments],
-                "busy_minutes": int(sum((b - a).total_seconds() for a, b in segments) // 60),
+                "busy": [
+                    {"start": a.isoformat(), "end": b.isoformat(), **labels}
+                    for a, b, labels in segments
+                ],
+                "busy_minutes": int(sum((b - a).total_seconds() for a, b, _ in segments) // 60),
             }
             for day, segments in days.items()
         ],
@@ -267,22 +274,27 @@ def compare_metric(metric: Metric, days: list[dict], reference: dict, n_days: in
     key = "steps" if metric == "steps" else "sleep_minutes"
     values = [day[key] for day in days]
     usable = [value for value in values if value is not None]  # missing is never zero
-    usual = reference["usual"]
+    usual, goal = reference["usual"], reference["goal"]
+    # A goal the student set on the dashboard is what they want to be measured against;
+    # without one, it's their own average.
+    baseline, basis = (goal, "goal") if goal is not None else (usual, "usual")
     needed = max(2, math.ceil(n_days * MIN_RECENT_COVERAGE))
     recent = round(mean(usable)) if usable else None
-    if usual is None:
+    if baseline is None:
         status = "no_usual"
     elif len(usable) < needed:
         status = "too_few_days"
     else:
         status = "compared"
-    change = round((recent - usual) / usual, 3) if status == "compared" and usual else None
+    change = round((recent - baseline) / baseline, 3) if status == "compared" and baseline else None
     return {
         "metric": metric,
         "unit": reference["unit"],
         "recent": recent,
         "usual": usual,
-        "goal": reference["goal"],
+        "goal": goal,
+        "baseline": baseline,
+        "basis": basis,
         "change": change,
         "direction": None if change is None else ("lower" if change < 0 else "higher"),
         "flagged": change is not None and abs(change) >= THRESHOLDS[metric],
@@ -444,6 +456,34 @@ def _build_plan(user: str, context: dict, clock: Clock, agent: ReactiveAgent) ->
             "dropped": dropped, "source": _source(context, "plan")}
 
 
+def _add_history(
+    user: str, comparisons: list[dict], reference: dict, clock: Clock, scenario: str
+) -> None:
+    """Give each comparison every day from the start of Your usual to yesterday, for charts.
+
+    `period` says which side of the comparison a day is on: "usual" (the reference window),
+    "recent" (the last n days) or "between" (in neither, when n is under 7). Missing stays null.
+    """
+    start = dt.date.fromisoformat(reference["start_date"])
+    usual_end = dt.date.fromisoformat(reference["end_date"])
+    recent_start = dt.date.fromisoformat(comparisons[0]["daily"][0]["date"])
+    days = read_health(
+        user, DateRange(start_date=start, end_date=clock.today), clock.today, clock.mode, scenario
+    )["days"]
+    for comparison in comparisons:
+        key = "steps" if comparison["metric"] == "steps" else "sleep_minutes"
+        comparison["history"] = [
+            {
+                "date": day["date"],
+                "value": day[key],
+                "period": "usual" if dt.date.fromisoformat(day["date"]) < usual_end
+                else "recent" if dt.date.fromisoformat(day["date"]) >= recent_start
+                else "between",
+            }
+            for day in days
+        ]
+
+
 def diagnose(user: str, body: DiagnoseInput, clock: Clock, agent: ReactiveAgent) -> dict:
     n = body.n_days
     window = DateRange(start_date=clock.today - dt.timedelta(days=n), end_date=clock.today)
@@ -453,6 +493,7 @@ def diagnose(user: str, body: DiagnoseInput, clock: Clock, agent: ReactiveAgent)
     snapshot = read_health(user, window, clock.today, clock.mode, body.health_scenario)
     refs = {item["metric"]: item for item in reference["metrics"]}
     comparisons = [compare_metric(m, snapshot["days"], refs[m], n) for m in ("steps", "sleep")]
+    _add_history(user, comparisons, reference, clock, body.health_scenario)
     result: dict[str, Any] = {
         "window": {"start_date": str(window.start_date), "end_date": str(window.end_date)},
         "reference": {"start_date": reference["start_date"], "end_date": reference["end_date"]},
@@ -471,7 +512,8 @@ def diagnose(user: str, body: DiagnoseInput, clock: Clock, agent: ReactiveAgent)
     if not any(c["flagged"] for c in comparisons):
         return result | {
             "status": "no_change",
-            "message": "Your sleep and steps are close to your usual. Nothing to change right now.",
+            "message": "Your sleep and steps are on track with your baselines. "
+                       "Nothing to change right now.",
         }
 
     past = busy_by_day(
@@ -486,7 +528,8 @@ def diagnose(user: str, body: DiagnoseInput, clock: Clock, agent: ReactiveAgent)
         "clarify": body.clarify,
         "calendar_scenario": body.calendar_scenario,
         "window": result["window"],
-        "comparisons": comparisons,
+        # The chart history stays out of the agent's context, so prompts are unchanged.
+        "comparisons": [{k: v for k, v in c.items() if k != "history"} for c in comparisons],
         "flagged": [c["metric"] for c in comparisons if c["flagged"]],
         "past_calendar": past,
         "busiest_days": _busiest(past),

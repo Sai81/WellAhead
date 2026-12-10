@@ -1,4 +1,5 @@
 import { formatDate, offsetDate } from '../api'
+import { MetricTrend } from './charts/MetricTrend'
 import { formatChange, formatValue } from './format'
 import type { Comparison } from './types'
 
@@ -19,7 +20,7 @@ export function ComparisonCard({ window, comparisons }: {
     <div className="section-heading">
       <h2 id="rx-changed"><span className="rx-step">1</span> What changed</h2>
       <p className="muted small">
-        {formatDate(window.start_date)} – {formatDate(offsetDate(window.end_date, -1))} compared with Your usual
+        {formatDate(window.start_date)} – {formatDate(offsetDate(window.end_date, -1))} compared with Your usual, or your goal where you set one
       </p>
     </div>
     <div className="rx-metrics">
@@ -30,9 +31,10 @@ export function ComparisonCard({ window, comparisons }: {
           <div className="rx-metric-top"><span>{LABELS[item.metric]}</span><strong>{tag}</strong></div>
           <p className="rx-metric-value">
             {formatValue(item, item.recent)}
-            <span> vs usual {formatValue(item, item.usual)}{item.unit === 'steps' ? ' steps' : ''}</span>
+            <span> vs {item.basis} {formatValue(item, item.baseline)}{item.unit === 'steps' ? ' steps' : ''}</span>
           </p>
           <p className="muted small">{detail(item)}</p>
+          <MetricTrend item={item} name={LABELS[item.metric]} />
         </section>
       })}
     </div>

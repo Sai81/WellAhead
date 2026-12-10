@@ -29,7 +29,7 @@ Check-in questions and plans come from built-in rules by default, so the app, th
 1. Give the backend Anthropic credentials. Either sign in with `ant auth login` (on macOS, `brew install anthropics/tap/ant`), or create an API key in the Claude Console and set `ANTHROPIC_API_KEY` in `.env`. Both bill a Claude Console organization. Leave the key line commented out when you use the sign-in, because an empty key hides it.
 2. Set `WELLAHEAD_ASSISTANT=model` in `.env` and restart Flask. `WELLAHEAD_MODEL` chooses the model.
 
-A check-in then sends the model the daily step and sleep values, Your usual and goals, busy times, and the student's answers. It does not send a name, email or user ID, and the Back on track page says so before a check-in runs. If the model is unreachable or its reply fails the checks in `reactive.py`, the built-in rules write that step instead, and the stored session records which of the two did. The model client is `backend/app/llm.py`. The tests use a fake model and never call a real one.
+A check-in then sends the model the daily step and sleep values, Your usual and goals, busy times, saved timing preferences, and the student's answers. It does not send a name, email or user ID, and the Back on track page says so before a check-in runs. If the model is unreachable or its reply fails the checks in `reactive.py`, the built-in rules write that step instead, and the stored session records which of the two did. The model client is `backend/app/llm.py`. The tests use a fake model and never call a real one.
 
 ## Connect a Google tester account
 

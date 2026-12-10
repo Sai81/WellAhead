@@ -9,7 +9,17 @@ from dotenv import load_dotenv
 from flask import Flask, current_app, g, redirect, request, session
 from pydantic import ValidationError
 
-from . import baselines, fixtures, google_connection, health, proactive_routes, reactive_routes
+from . import (
+    baselines,
+    checkin_routes,
+    fixtures,
+    google_connection,
+    health,
+    preference_routes,
+    proactive_routes,
+    reactive_routes,
+    schedule_routes,
+)
 from .browser_session import BrowserSessionStore
 from .calendar import get_calendar_busy
 from .contracts import CalendarRange, DateRange, GoalInput
@@ -269,4 +279,7 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     app.register_blueprint(reactive_routes.blueprint)
     app.register_blueprint(proactive_routes.blueprint)
+    app.register_blueprint(schedule_routes.blueprint)
+    app.register_blueprint(checkin_routes.blueprint)
+    app.register_blueprint(preference_routes.blueprint)
     return app

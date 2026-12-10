@@ -39,7 +39,9 @@ ANTICIPATION_SCHEMA = """{
 
 
 def _data(context: dict[str, Any], *keys: str) -> str:
-    return json.dumps({key: context[key] for key in keys}, indent=2)
+    data = {key: context[key] for key in keys}
+    data["preferences"] = context.get("preferences", [])  # saved timing preferences
+    return json.dumps(data, indent=2)
 
 
 def first_prompt(context: dict[str, Any]) -> str:
@@ -90,6 +92,9 @@ Rules:
   time, so keep timed items short. Items without a fixed time (a wind-down, say) set start and
   end to null.
 - No medical advice, and no targets that promise to hold a metric steady.
+- Follow the student's saved timing preferences: never place an item in a part of the day
+  they avoid, and use a part of the day they prefer when one is free (morning 8-11,
+  midday 11-14, afternoon 14-17, evening 17-20).
 
 Data (JSON):
 {data}

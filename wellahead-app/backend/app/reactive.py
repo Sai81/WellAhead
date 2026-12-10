@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from . import baselines, fixtures, health
+from . import baselines, feedback_prefs, fixtures, health
 from .calendar import get_calendar_busy
 from .contracts import CalendarBusy, CalendarRange, DateRange, Metric, Mode
 from .db import transaction
@@ -447,7 +447,10 @@ def _build_plan(user: str, context: dict, clock: Clock, agent: ReactiveAgent) ->
     upcoming = busy_by_day(calendar, start, end, clock.timezone)
     context["plan_window"] = {"start_date": start.isoformat(), "end_date": end.isoformat()}
     context["upcoming_calendar"] = upcoming
-    context["free_gaps"] = free_gaps(upcoming, clock.timezone, clock.now)
+    # Saved timing preferences: avoided times out, preferred times first.
+    context["free_gaps"] = feedback_prefs.apply(
+        user, free_gaps(upcoming, clock.timezone, clock.now), clock.timezone)
+    context["preferences"] = feedback_prefs.list_preferences(user)
     items, dropped = validate_plan(agent.recovery_plan(context), upcoming, start, end)
     return {"window": context["plan_window"], "calendar": upcoming, "items": items,
             "dropped": dropped, "source": _source(context, "plan")}
@@ -616,6 +619,12 @@ def revise(user: str, body: ReviseInput, agent: ReactiveAgent) -> dict:
     return {"item": revised}
 
 
+def follow_up_time(plan: dict, tz: str) -> dt.datetime:
+    """When to ask how the plan went: 7pm on the plan's last day."""
+    end_date = dt.date.fromisoformat(plan["window"]["end_date"])
+    return dt.datetime.combine(end_date - dt.timedelta(days=1), dt.time(19), ZoneInfo(tz))
+
+
 def start(user: str, body: StartInput, clock: Clock) -> dict:
     stored = _load(user, body.session_id, expect="planned")
     context, plan = stored["context"], stored["plan"]
@@ -642,7 +651,6 @@ def start(user: str, body: StartInput, clock: Clock) -> dict:
             "pick another time.",
             409,
         )
-    zone = ZoneInfo(clock.timezone)
-    follow_up = dt.datetime.combine(end_date - dt.timedelta(days=1), dt.time(19), zone)
+    follow_up = follow_up_time(plan, clock.timezone)
     _update(user, body.session_id, status="started", started_at=clock.now.isoformat())
     return {"status": "started", "follow_up_at": follow_up.isoformat()}

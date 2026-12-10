@@ -18,7 +18,16 @@ export type Comparison = {
   evidence_id: string
 }
 
-export type DayBusy = { date: string; busy: { start: string; end: string }[]; busy_minutes: number }
+import type { BusyCategory } from '../api'
+
+/**
+ * One booked block. `category` and `title` come from demo data only — Google's freeBusy
+ * endpoint returns times and nothing else, so on a real calendar both are absent and the
+ * journey falls back to showing just the time.
+ */
+export type BusyBlock = { start: string; end: string; category?: BusyCategory; title?: string }
+
+export type DayBusy = { date: string; busy: BusyBlock[]; busy_minutes: number }
 
 export type GroupedCalendar = {
   status: 'ready' | 'unavailable'

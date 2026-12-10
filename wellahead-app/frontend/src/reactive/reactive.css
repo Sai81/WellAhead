@@ -40,8 +40,54 @@
 .rx-cal { display: grid; gap: .4rem; }
 .rx-cal-day { display: grid; gap: .3rem; }
 .rx-cal-col { position: relative; height: 6.5rem; border-radius: .45rem; background: #eef2ec; overflow: hidden; }
-.rx-cal-block { position: absolute; inset-inline: .2rem; border-radius: .25rem; background: #65947e; }
+.rx-cal-block {
+  position: absolute;
+  inset-inline: .2rem;
+  border-radius: .25rem;
+  background: #65947e;
+  outline: 2px solid transparent;
+  transition: opacity .12s, outline-color .12s;
+}
+.rx-cal-block.is-dim { opacity: .34; }
+.rx-cal-block.is-on { outline-color: var(--ink); }
 .rx-cal-label { font-size: .75rem; text-align: center; color: var(--muted); }
+
+/* Legend and hover card for the coloured strip. */
+.rx-cal-legend {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 .5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+  font-size: .73rem;
+  color: var(--muted);
+}
+.rx-cal-legend li { display: flex; align-items: center; gap: .3rem; }
+.rx-cal-key { width: .55rem; height: .55rem; border-radius: .15rem; flex: none; }
+.rx-cal-frame { position: relative; padding-top: 3.6rem; }
+.rx-cal-tip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: grid;
+  gap: .12rem;
+  max-width: 15rem;
+  padding: .45rem .6rem;
+  border-radius: .45rem;
+  background: var(--ink);
+  color: #fff;
+  font-size: .78rem;
+  line-height: 1.35;
+  pointer-events: none;
+}
+.rx-cal-tip span { color: #c3cec7; font-size: .72rem; }
+.rx-cal-tip-cat { display: flex; align-items: center; gap: .3rem; }
+
+/* The .cat-fill--* and .cat-dot--* category colours live in style.css, which is loaded
+   globally, and are shared with the dashboard's availability chart. Defining them twice
+   would mean a palette change only half landing. */
 .rx-busy { color: var(--ink); font-weight: 700; }
 
 /* Questions */

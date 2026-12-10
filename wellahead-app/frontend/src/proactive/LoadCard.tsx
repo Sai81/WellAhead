@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { formatDate, offsetDate, type BusyCategory } from '../api'
 import { formatMinutes, localHours } from '../reactive/format'
 import type { BusyBlock, GroupedCalendar } from '../reactive/types'
@@ -79,8 +79,10 @@ export function LoadCard({ window, load, signals, calendar, baselines }: {
           </ul>}
 
           <div className="rx-cal-frame">
+            {/* The centre of the hovered column. The CSS keeps the card inside the frame from
+                there, so the first and last days don't push it off the edge. */}
             {hovered && <div className="rx-cal-tip" role="status"
-              style={{ left: `${((hovered.column + 0.5) / load.length) * 100}%` }}>
+              style={{ '--tip-x': `${((hovered.column + 0.5) / load.length) * 100}%` } as CSSProperties}>
               <strong>{named ?? 'Booked'}</strong>
               <span>{describe(hovered.block)}</span>
               {hovered.block.category && <span className="rx-cal-tip-cat">

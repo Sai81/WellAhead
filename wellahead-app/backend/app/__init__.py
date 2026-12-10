@@ -241,7 +241,19 @@ def create_app(overrides: dict | None = None) -> Flask:
         scenario = request.args.get("scenario", "routine")
         if scenario not in ({"routine", "sparse"} if g.mode == "demo" else {"routine"}):
             return api_error("invalid_scenario", "Choose a known demo health scenario.", 400)
-        return baselines.baseline_settings(g.user_id, today(), mode=g.mode, scenario=scenario)
+        try:
+            days = int(request.args.get("days", baselines.REFERENCE_DAYS))
+        except ValueError:
+            days = 0
+        if days not in baselines.REFERENCE_CHOICES:
+            return api_error(
+                "invalid_window",
+                "Choose one of the reference windows the dashboard offers.",
+                400,
+            )
+        return baselines.baseline_settings(
+            g.user_id, today(), mode=g.mode, scenario=scenario, reference_days=days
+        )
 
     @app.route("/api/v1/goals/<any(steps,sleep):metric>", methods=["PUT", "DELETE"])
     def goal(metric):

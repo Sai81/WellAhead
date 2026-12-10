@@ -89,13 +89,45 @@ def health_days(data: dict, window: DateRange) -> HealthDays:
     }
 
 
+# The dataset's own event categories, folded into the handful the dashboard colours. Eleven
+# separate colours would be unreadable, and several of them mean the same thing to a student.
+CATEGORIES = {
+    "class": "classes",
+    "lab": "classes",
+    "study": "study",
+    "exam": "exams",
+    "work": "work",
+    "interview": "work",
+    "exercise": "exercise",
+    "travel": "life",
+    "social": "life",
+    "admin": "life",
+    "health": "life",
+}
+
+
+def _categories(data: dict) -> dict[str, str]:
+    """Start time -> bucket, read from the dataset's `events`.
+
+    The busy intervals and the events are written from the same rows, so their start times match
+    exactly. Only demo data carries this: freeBusy gives times and nothing else.
+    """
+    found: dict[str, str] = {}
+    for event in data.get("events", []):
+        bucket = CATEGORIES.get(event.get("category", ""))
+        if bucket:
+            found[event["start"]] = bucket
+    return found
+
+
 def calendar_busy(data: dict, window: CalendarRange) -> CalendarBusy:
     """Every busy interval that overlaps the window, so a block crossing midnight is kept."""
     zone = ZoneInfo(window.timezone)
     opens = dt.datetime.combine(window.start_date, dt.time(), zone)
     closes = dt.datetime.combine(window.end_date, dt.time(), zone)
+    buckets = _categories(data)
     busy = [
-        block
+        {**block, **({"category": buckets[block["start"]]} if block["start"] in buckets else {})}
         for block in [*data["calendar_past"]["busy"], *data["calendar_future"]["busy"]]
         if dt.datetime.fromisoformat(block["start"]) < closes
         and dt.datetime.fromisoformat(block["end"]) > opens

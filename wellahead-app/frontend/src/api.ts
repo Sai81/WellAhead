@@ -16,8 +16,13 @@ export type ReferenceSettings = {
   mode: Mode
   start_date: string
   end_date: string
+  reference_days: number
   metrics: RoutineMetric[]
 }
+
+/** The windows the dashboard offers for "usual" and for the days ahead. */
+export const WINDOWS = [7, 14] as const
+export type Window = (typeof WINDOWS)[number]
 
 export type Session = {
   mode: Mode
@@ -46,6 +51,15 @@ export type HealthDays = {
   }>
 }
 
+/**
+ * What kind of commitment a booked block is. Only demo data carries this: Google's freeBusy
+ * endpoint returns times and nothing else, so live blocks arrive without a category and the
+ * chart shows them as one "Booked" series.
+ */
+export type BusyCategory = 'classes' | 'study' | 'exams' | 'work' | 'exercise' | 'life'
+
+export type BusyInterval = { start: string; end: string; category?: BusyCategory }
+
 export type CalendarBusy = {
   mode: Mode
   start_date: string
@@ -53,7 +67,7 @@ export type CalendarBusy = {
   timezone: string
   status: 'ready' | 'unavailable'
   error_code: string | null
-  busy: { start: string; end: string }[] | null
+  busy: BusyInterval[] | null
   fetched_at: string | null
 }
 

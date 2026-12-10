@@ -1,9 +1,26 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, formatDate, offsetDate, write, type Metric, type ReferenceSettings, type RoutineMetric, type Session } from './api'
+import {
+  api, formatDate, offsetDate, write,
+  WINDOWS, type Metric, type ReferenceSettings, type RoutineMetric, type Session, type Window,
+} from './api'
+import { formatMetric } from './charts'
 
 const LABELS: Record<Metric, string> = { steps: 'Daily steps', sleep: 'Main sleep' }
+const UNIT_NOUN: Record<Metric, string> = { steps: 'days', sleep: 'nights' }
 
-function GoalForm({ item, session }: { item: RoutineMetric; session: Session }) {
+/** How far past the goal the meter can run, so beating a goal still reads as beating it. */
+const OVERSHOOT = 1.15
+
+function Meter({ item }: { item: RoutineMetric }) {
+  if (item.usual === null || !item.goal) return null
+  const ratio = Math.min(OVERSHOOT, item.usual / item.goal)
+  return <div className="meter" aria-hidden="true">
+    <div className={`meter-fill meter-fill--${item.metric}`} style={{ width: `${(ratio / OVERSHOOT) * 100}%` }} />
+    <div className="meter-goal" style={{ left: `${(1 / OVERSHOOT) * 100}%` }} />
+  </div>
+}
+
+function Baseline({ item, session }: { item: RoutineMetric; session: Session }) {
   const [value, setValue] = useState(item.goal?.toString() ?? '')
   const [savedGoal, setSavedGoal] = useState(item.goal)
   const [status, setStatus] = useState('')
@@ -32,28 +49,37 @@ function GoalForm({ item, session }: { item: RoutineMetric; session: Session }) 
     if (value !== '') void save(Number(value))
   }
 
-  return <article className={`routine-card routine-card--${item.metric}`} aria-label={LABELS[item.metric]}>
-    <div>
+  return <article className="baseline-row" aria-label={LABELS[item.metric]}>
+    <div className="baseline-head">
+      <span className={`metric-dot metric-dot--${item.metric}`} aria-hidden="true" />
       <h3>{LABELS[item.metric]}</h3>
-      <p className="usual-label">Your usual</p>
-      {item.usual === null
-        ? <p className="usual-empty">More history needed</p>
-        : <output className="usual-value" aria-label="Your usual">{item.usual.toLocaleString()} <span>{item.unit}</span></output>}
-      <p className="muted small">{item.usual === null
-        ? `${item.usable_days} of ${item.required_days} days needed`
-        : `Based on ${item.usable_days} recorded days`}</p>
-      {item.source_status === 'unavailable' && <p className="warning small">Last refresh failed.</p>}
+      <span className="muted small">{item.usable_days} {UNIT_NOUN[item.metric]}</span>
     </div>
+    <div className="baseline-figures">
+      {item.usual === null
+        ? <p className="usual-empty">More history needed — {item.usable_days} of {item.required_days} {UNIT_NOUN[item.metric]}</p>
+        : <>
+            <output className="usual-value" aria-label={`Your usual ${LABELS[item.metric]}`}>
+              {formatMetric(item.usual, item.unit)}
+            </output>
+            <span className="muted small">usual</span>
+            <span className="baseline-goal muted small">
+              {item.goal ? `goal ${formatMetric(item.goal, item.unit)}` : 'no goal set'}
+            </span>
+          </>}
+    </div>
+    <Meter item={item} />
+    {item.source_status === 'unavailable' && <p className="warning small">Last refresh failed.</p>}
     <form className="goal-form" onSubmit={submit}>
-      <label>Your goal ({item.unit})
+      <label>Goal ({item.unit})
         <input type="number" step={1} min={item.metric === 'sleep' ? 1 : 0}
           max={item.metric === 'sleep' ? 1440 : 100000} value={value}
           onChange={event => setValue(event.target.value)} placeholder="Set a goal" required disabled={pending} />
       </label>
       <div className="goal-actions">
-        <button className="secondary" disabled={pending} aria-label="Save goal">Save</button>
+        <button className="secondary" disabled={pending} aria-label={`Save ${LABELS[item.metric]} goal`}>Save</button>
         <button className="plain" type="button" disabled={pending || savedGoal === null}
-          aria-label="Reset goal" onClick={() => void save(null)}>Reset</button>
+          aria-label={`Reset ${LABELS[item.metric]} goal`} onClick={() => void save(null)}>Reset</button>
       </div>
       <div className="goal-feedback">
         {status && <p role="status">{status}</p>}
@@ -64,12 +90,13 @@ function GoalForm({ item, session }: { item: RoutineMetric; session: Session }) 
 }
 
 export function BaselinePanel({ session, healthRevision }: { session: Session; healthRevision: number }) {
+  const [days, setDays] = useState<Window>(14)
   const [settings, setSettings] = useState<ReferenceSettings>()
   const [error, setError] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
-    void api<ReferenceSettings>('/baselines', { signal: controller.signal }).then(
+    void api<ReferenceSettings>(`/baselines?days=${days}`, { signal: controller.signal }).then(
       data => {
         setSettings(data)
         setError('')
@@ -79,17 +106,28 @@ export function BaselinePanel({ session, healthRevision }: { session: Session; h
       },
     )
     return () => controller.abort()
-  }, [healthRevision])
+  }, [healthRevision, days])
 
-  return <section className="baselines" aria-labelledby="baselines-title">
+  return <section className="panel baselines-panel" aria-labelledby="baselines-title">
     <div className="section-heading">
-      <h2 id="baselines-title">Baselines and goals</h2>
-      {settings && <p className="muted small">Reference period · {formatDate(settings.start_date)} – {formatDate(offsetDate(settings.end_date, -1))}</p>}
+      <div>
+        <h2 id="baselines-title">Baselines and goals</h2>
+        <p className="muted small">
+          Your usual is the average of the last {days} recorded days. The goal is yours to set.
+        </p>
+      </div>
+      <div className="window-toggle" role="group" aria-label="Reference window">
+        {WINDOWS.map(choice => <button key={choice} type="button" className="window-option"
+          aria-pressed={days === choice} onClick={() => setDays(choice)}>{choice}d</button>)}
+      </div>
     </div>
+    {settings && <p className="muted small reference-range">
+      Reference period · {formatDate(settings.start_date)} – {formatDate(offsetDate(settings.end_date, -1))}
+    </p>}
     {error && <p role="alert">{error}</p>}
     {!settings && !error && <p role="status">Loading baselines…</p>}
-    {settings && <div className="metrics-grid">
-      {settings.metrics.map(item => <GoalForm key={item.metric} item={item} session={session} />)}
+    {settings && <div className="baseline-scroll" tabIndex={0} role="region" aria-label="Baselines">
+      {settings.metrics.map(item => <Baseline key={item.metric} item={item} session={session} />)}
     </div>}
   </section>
 }

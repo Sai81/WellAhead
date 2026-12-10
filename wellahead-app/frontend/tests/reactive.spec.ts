@@ -124,7 +124,7 @@ test('after starting a plan the student can check in on how it went', async ({ p
   await save.click()
 
   // After saving: one suggestion per answered item, each kept or skipped.
-  const next = page.getByRole('article').filter({ hasText: 'For your next plan' })
+  const next = page.getByRole('article').filter({ hasText: 'Ideas to try next' })
   const moved = next.getByRole('listitem').nth(1)
   await expect(moved).not.toContainText('BCT')  // the technique stays behind the scenes
   // A time that usually gets taken becomes a preference the next plan will follow.
@@ -134,13 +134,13 @@ test('after starting a plan the student can check in on how it went', async ({ p
   await expect(page.getByRole('region', { name: /timing preferences/i }).or(page.getByText(/Avoid (mornings|middays|afternoons|evenings)/).first())).toBeVisible()
   const finish = next.getByRole('button', { name: 'Finish check-in' })
   await expect(finish).toBeDisabled()
-  await moved.getByRole('button', { name: 'Keep for next plan' }).click()
-  await expect(moved.getByRole('status').last()).toHaveText('Kept for your next plan.')
+  await moved.getByRole('button', { name: 'I’ll try this' }).click()
+  await expect(moved.getByRole('status').last()).toHaveText('Noted: you’ll try this.')
   await next.getByRole('button', { name: 'Not for me' }).click()  // the done item's idea
   await finish.click()
 
   await expect(page.getByRole('status').filter({ hasText: 'Thanks — saved' }))
-    .toContainText('You did 1 of 2. 1 idea kept for your next plan.')
+    .toContainText('You did 1 of 2. 1 idea to try.')
 })
 
 test('a typed reason can be saved as a timing preference that shapes plans', async ({ page }) => {

@@ -67,8 +67,14 @@ export function CheckIns({ session, refreshKey }: { session: Session; refreshKey
 
   useEffect(() => {
     api<{ checkins: CheckIn[] }>('/feedback/checkins')
-      .then(res => setCheckins(res.checkins))
-      .catch(() => setCheckins([]))
+      // The server drops a plan once its outcomes are saved. Keep cards already on screen, so
+      // the student can still read and finish their suggestions.
+      .then(res => setCheckins(current => {
+        const latest = new Map(res.checkins.map(c => [c.session_id, c]))
+        const added = res.checkins.filter(c => !current.some(old => old.session_id === c.session_id))
+        return [...added, ...current.map(c => latest.get(c.session_id) ?? c)]
+      }))
+      .catch(() => undefined)  // keep what is already shown
   }, [refreshKey])
 
   useEffect(() => {
@@ -97,8 +103,9 @@ export function CheckInCard({ checkin, session, catalog }:
   const [results, setResults] = useState<Record<string, Reflection>>({})
   const [decisions, setDecisions] = useState<Record<string, Decision>>({})
   const [problem, setProblem] = useState<string | null>(null)
+  const [safety, setSafety] = useState<string | null>(null)
 
-  const missed = (id: string) => outcomes[id] !== undefined && outcomes[id] !== 'done'
+  const missed =(id: string) => outcomes[id] !== undefined && outcomes[id] !== 'done'
   // Missed items need both questions answered when the catalog loaded. Done items: optional.
   const itemReady = (id: string) =>
     outcomes[id] !== undefined && (!missed(id) || !catalog || Boolean(barriers[id] && answers[id]))
@@ -129,13 +136,15 @@ export function CheckInCard({ checkin, session, catalog }:
     setProblem(null)
     try {
       if (!outcomesSaved) {
-        await write('/feedback/outcomes', 'POST', session, {
-          journey: checkin.journey,
-          session_id: checkin.session_id,
-          outcomes: checkin.items.map(i => ({
-            item_id: i.id, outcome: outcomes[i.id], note: notes[i.id]?.trim() || undefined,
-          })),
-        })
+        const saved = await write<{ status: 'saved' | 'safety'; message?: string }>(
+          '/feedback/outcomes', 'POST', session, {
+            journey: checkin.journey,
+            session_id: checkin.session_id,
+            outcomes: checkin.items.map(i => ({
+              item_id: i.id, outcome: outcomes[i.id], note: notes[i.id]?.trim() || undefined,
+            })),
+          })
+        if (saved.status === 'safety') return setSafety(saved.message ?? '')
         setOutcomesSaved(true)
       }
       const collected = { ...results }
@@ -164,11 +173,18 @@ export function CheckInCard({ checkin, session, catalog }:
     }
   }
 
+  if (safety !== null) {
+    return <article className="panel rx-notice rx-safety" role="alert">
+      <h2>Let’s pause the routine plan</h2>
+      <p>{safety}</p>
+    </article>
+  }
+
   if (phase === 'finished') {
     return <article className="panel rx-card" aria-label="Plan check-in">
       <p className="rx-started" role="status">
         Thanks — saved. You did {done} of {checkin.items.length}.
-        {kept > 0 && ` ${kept} ${kept === 1 ? 'idea' : 'ideas'} kept for your next plan.`}
+        {kept > 0 && ` ${kept} ${kept === 1 ? 'idea' : 'ideas'} to try.`}
       </p>
     </article>
   }
@@ -178,7 +194,7 @@ export function CheckInCard({ checkin, session, catalog }:
     const allDecided = list.every(r => !r.suggestion || decisions[r.reflection_id])
     return <article className="panel rx-card rx-plan" aria-labelledby={`ci-${checkin.session_id}`}>
       <div className="section-heading">
-        <h2 id={`ci-${checkin.session_id}`}>For your next plan</h2>
+        <h2 id={`ci-${checkin.session_id}`}>Ideas to try next</h2>
       </div>
       <ul className="rx-items">
         {list.map(r => <li key={r.reflection_id}>
@@ -292,9 +308,9 @@ function SuggestionCard({ result, session, decision, onDecide }: {
     {FIT_NOTE[s.fit] && <p className="muted small">{FIT_NOTE[s.fit]}</p>}
     <Remember result={result} session={session} />
     {decision
-      ? <p className="small" role="status">{decision === 'kept' ? 'Kept for your next plan.' : 'Skipped.'}</p>
+      ? <p className="small" role="status">{decision === 'kept' ? 'Noted: you’ll try this.' : 'Skipped.'}</p>
       : <div className="rx-start">
-        <button type="button" className="rx-primary" onClick={() => onDecide('kept')}>Keep for next plan</button>
+        <button type="button" className="rx-primary" onClick={() => onDecide('kept')}>I’ll try this</button>
         <button type="button" className="rx-chip" onClick={() => onDecide('dismissed')}>Not for me</button>
       </div>}
   </div>

@@ -396,12 +396,12 @@ def start_round(user: str, body: RoundInput, clock: reactive.Clock) -> dict:
         raise LoopError("wrong_step", "Answer the open questions first.", 409)
     round_no = len(previous) + 1
     infeasible = {i: items[i] for i in body.item_ids}
-    if round_no > MAX_ROUNDS:  # stop looping: the student picks the time
-        flexible = [{**item, "start": None, "end": None, "revised": True,
-                     "title": item["title"][:70] + " at a time you choose",
-                     "rationale": "We couldn't find a time that works, so pick one that suits "
-                                  "you.", "needs_calendar_check": False}
-                    for item in infeasible.values()]
+    # Stop looping for items that have had MAX_ROUNDS new times: the student picks the time.
+    # Any other infeasible items stay marked and are asked about on the next Continue.
+    spent = [item for item in infeasible.values()
+             if _times_asked(item["id"], previous) >= MAX_ROUNDS]
+    if spent:
+        flexible = [_at_own_time(item) for item in spent]
         _replace_items(user, body.journey, body.session_id, session["plan"], flexible)
         return {"status": "round_limit", "round": round_no, "items": flexible}
 
@@ -581,9 +581,29 @@ def _as_item(original: dict, alt: dict, round_no: int) -> dict | None:
             "needs_calendar_check": False}
 
 
+def _base_id(item_id: str) -> str:
+    return re.sub(r"_r\d+$", "", item_id)[:34]
+
+
 def _next_id(item_id: str, round_no: int) -> str:
-    base = re.sub(r"_r\d+$", "", item_id)
-    return f"{base[:34]}_r{round_no}"
+    return f"{_base_id(item_id)}_r{round_no}"
+
+
+def _times_asked(item_id: str, rounds: list[dict]) -> int:
+    """How many earlier rounds included this item, under any of its ids."""
+    base = _base_id(item_id)
+    return sum(any(_base_id(i["id"]) == base for i in r["infeasible"]) for r in rounds)
+
+
+def _at_own_time(item: dict) -> dict:
+    """The item with no fixed time. It replaces itself, so `replaces` is its own current id."""
+    suffix = " at a time you choose"
+    title = item["title"]
+    if not title.endswith(suffix):
+        title = title[:90 - len(suffix)] + suffix
+    return {**item, "start": None, "end": None, "revised": True, "title": title,
+            "rationale": "We couldn't find a time that works, so pick one that suits you.",
+            "replaces": item["id"], "com_b": None, "needs_calendar_check": False}
 
 
 def _fits(item: dict, *, rejected: set, calendar: dict, taken: list, tz: str) -> bool:

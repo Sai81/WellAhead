@@ -40,10 +40,18 @@ WINDOW_WORDS = {
     "evening": r"evenings?|nights?|after dinner|dinner",
 }
 NEGATIVE = re.compile(
-    r"\b(don'?t|doesn'?t|do not|not|never|hate|dislike|avoid|can'?t|cannot|no|too|busy|tired|"
-    r"hard|bad)\b"
+    r"\b(don'?t|doesn'?t|do not|not|never|hate|dislike|avoid|can'?t|cannot|no|too(?!\s*$)|busy|"
+    r"tired|hard|bad|isn'?t|aren'?t|won'?t|wouldn'?t|couldn'?t|haven'?t|unavailable|impossible)\b"
 )
-POSITIVE = re.compile(r"\b(like|love|prefer|rather|better|best|works?|enjoy|good|instead)\b")
+POSITIVE = re.compile(
+    r"\b(like|love|prefer|rather|better|best|works?|enjoy|good|instead|free|open|available|"
+    r"easier|easiest|suits?|more (?:energy|time)|have time)\b"
+)
+# "I'm not busy" and "no classes" mean free time, though each starts with a negative word.
+FREE_PHRASES = re.compile(
+    r"\b(?:(?:not|never|less)(?: (?:too|very|that|as|so))? (?:busy|tired)|"
+    r"no (?:class(?:es)?|lectures?|meetings?|work|plans))\b"
+)
 CLAUSES = re.compile(r"[.,;!?]|\bbut\b|\band\b|\bso\b|\bwhereas\b")
 
 
@@ -63,11 +71,13 @@ def detect(text: str) -> list[dict]:
     """Timing preferences in a typed reason, clause by clause.
 
     In a "doesn't fit" reason a bare mention ("afternoons are packed") counts as avoid, a
-    mention with liking words ("mornings work better") counts as prefer, and negation wins
-    ("I don't like walking in the afternoon" = avoid afternoon).
+    mention with liking or availability words ("mornings work better", "I'm free in the
+    evening") counts as prefer, and negation wins ("I don't like walking in the afternoon" =
+    avoid afternoon).
     """
     found: dict[str, str] = {}
-    for clause in CLAUSES.split(text.lower().replace("’", "'")):
+    lowered = FREE_PHRASES.sub("free", text.lower().replace("’", "'"))
+    for clause in CLAUSES.split(lowered):
         for window, words in WINDOW_WORDS.items():
             if not re.search(rf"\b(?:{words})\b", clause):
                 continue

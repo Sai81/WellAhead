@@ -129,6 +129,13 @@ def record_outcomes(user: str, body: OutcomesInput, now: dt.datetime) -> dict:
     ids = [o.item_id for o in body.outcomes]
     if len(set(ids)) != len(ids) or not set(ids) <= items.keys():
         raise CheckInError("invalid_input", "Answer each plan item once.", 400)
+    # Typed notes are screened like every other free-text answer. Nothing is stored for a
+    # note that trips the check, so no coaching can follow from it.
+    notes = [reactive.AnswerIn(question_id="note", option_id="note", free_text=o.note)
+             for o in body.outcomes]
+    message = reactive.safety_message(notes)
+    if message:
+        return {"status": "safety", "message": message}
     _insert(user, now, body.journey, body.session_id, [
         {"item_id": o.item_id, "kind": "outcome", "value": o.outcome, "note": _clean(o.note),
          "item": items[o.item_id]}

@@ -494,10 +494,9 @@ def revise(user: str, body: ReviseInput, agent: ProactiveAgent) -> dict:
     }
     items, _ = validate_plan([raw | {"id": current["id"], "revised": True}], blocked, start, end)
     if not items:
-        # Step (k) of the journey: this is where the schedule-feedback component takes over on the
-        # same screen. Everything it needs is already stored on the session: the item the student
-        # turned down, `upcoming_calendar`, `free_gaps` and the feedback they gave. Wiring it is a
-        # route that loads the session and calls it in place of this error.
+        # Step (k) of the journey now runs through the schedule feedback loop
+        # (schedule_feedback.py, /api/v1/feedback/schedule with "journey": "proactive"), which the
+        # plan card uses for "Doesn't fit". This route stays for direct API callers.
         raise ReactiveError("no_alternative", "No other time fits. Try a different reason.", 422)
     revised = items[0]
     plan["items"] = [revised if i["id"] == current["id"] else i for i in plan["items"]]

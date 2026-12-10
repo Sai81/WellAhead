@@ -108,3 +108,28 @@ test('the window follows the number of days asked for', async ({ page }) => {
   await page.getByRole('button', { name: 'Look again' }).click()
   await expect(ahead.getByRole('img')).toHaveCount(14)
 })
+
+test('a time that does not fit goes through the schedule feedback loop', async ({ page }) => {
+  await openLookAhead(page)
+  await page.getByText('Testing options').click()
+  await page.getByLabel('Ask what I think first').uncheck()
+  await page.getByRole('button', { name: 'Look ahead' }).click()
+
+  const plan = page.getByRole('article').filter({ hasText: 'Your plan for the days ahead' })
+  const items = plan.getByRole('listitem')
+  await expect(plan.getByRole('button', { name: 'Start this plan' })).toBeDisabled()
+  const count = await items.count()
+  for (let i = 1; i < count; i++) await items.nth(i).getByRole('button', { name: 'Looks good' }).click()
+  await items.nth(0).getByRole('button', { name: 'Doesn’t fit' }).click()
+  await plan.getByRole('button', { name: 'Continue' }).click()
+
+  await items.nth(0).getByRole('button', { name: "I'd probably forget at that time" }).click()
+  await items.nth(0).getByRole('button', { name: 'Any free time' }).click()
+  await plan.getByRole('button', { name: 'Find a new time' }).click()
+  await expect(items.nth(0)).toContainText('New time')
+  await expect(items.nth(0)).toContainText('Easier on your energy')
+
+  await items.nth(0).getByRole('button', { name: 'Looks good' }).click()
+  await plan.getByRole('button', { name: 'Start this plan' }).click()
+  await expect(plan.getByRole('status')).toContainText('Plan started')
+})

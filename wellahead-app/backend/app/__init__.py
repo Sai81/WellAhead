@@ -9,7 +9,15 @@ from dotenv import load_dotenv
 from flask import Flask, current_app, g, redirect, request, session
 from pydantic import ValidationError
 
-from . import baselines, fixtures, google_connection, health, proactive_routes, reactive_routes
+from . import (
+    baselines,
+    demo_calendar,
+    fixtures,
+    google_connection,
+    health,
+    proactive_routes,
+    reactive_routes,
+)
 from .browser_session import BrowserSessionStore
 from .calendar import get_calendar_busy
 from .contracts import CalendarRange, DateRange, GoalInput
@@ -223,7 +231,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if g.mode == "demo":
             if scenario not in {"busy", "empty", "denied"}:
                 return api_error("invalid_scenario", "Choose a known demo calendar scenario.", 400)
-            return fixtures.calendar_busy(window, today(), scenario=scenario)
+            return demo_calendar.get_busy(g.user_id, window, today(), scenario=scenario)
         if not g.user_id:
             return api_error(
                 "not_connected", "Connect Google to retrieve calendar availability.", 401

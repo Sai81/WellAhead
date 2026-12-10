@@ -1,6 +1,6 @@
 import { itemWhen } from './format'
 import type { ItemStatus, Phase } from './reactiveState'
-import type { PlanItem } from './types'
+import type { PlanItem, StartResponse } from './types'
 
 const REASONS = [
   { id: 'commute', label: 'That’s my commute' },
@@ -8,13 +8,14 @@ const REASONS = [
   { id: 'other_plans', label: 'I have other plans' },
 ]
 
-export function PlanCard({ items, status, problems, phase, undecided, followUpAt, today, timezone, onAccept, onReject, onReason, onStart, heading = 'Your 3-day plan', step = 4, startLabel = 'Start 3-day plan' }: {
+export function PlanCard({ items, status, problems, phase, undecided, started, demo, today, timezone, onAccept, onReject, onReason, onStart, heading = 'Your 3-day plan', step = 4, startLabel = 'Start 3-day plan' }: {
   items: PlanItem[]
   status: Record<string, ItemStatus>
   problems: Record<string, string>
   phase: Phase
   undecided: number
-  followUpAt: string | null
+  started: StartResponse | null
+  demo: boolean
   today: string
   timezone: string
   onAccept: (id: string) => void
@@ -27,9 +28,11 @@ export function PlanCard({ items, status, problems, phase, undecided, followUpAt
   step?: number
   startLabel?: string
 }) {
-  const followUp = followUpAt && new Intl.DateTimeFormat(undefined, {
+  const followUp = started && new Intl.DateTimeFormat(undefined, {
     timeZone: timezone, weekday: 'long', hour: 'numeric', minute: '2-digit',
-  }).format(new Date(followUpAt))
+  }).format(new Date(started.follow_up_at))
+  const added = started?.calendar_events_added
+  const timed = items.some(item => item.start)
 
   return <article className="panel rx-card rx-plan" aria-labelledby="rx-plan">
     <div className="section-heading">
@@ -71,10 +74,16 @@ export function PlanCard({ items, status, problems, phase, undecided, followUpAt
       <button type="button" className="rx-primary" disabled={undecided > 0 || phase === 'starting'} onClick={onStart}>
         {phase === 'starting' ? 'Starting…' : startLabel}
       </button>
-      <span className="muted small">{undecided > 0 ? `Review each item first (${undecided} left).` : 'You can stop or change it any time.'}</span>
+      {undecided > 0 && <span className="muted small">Review each item first ({undecided} left).</span>}
+      {demo && timed && <span className="muted small">Starting adds timed items to your demo calendar.</span>}
     </div>}
     {phase === 'started' && <p className="rx-started" role="status">
-      Plan started. I’ll check in {followUp ?? 'in a few days'} to ask how it went. Nothing is added to your Google Calendar.
+      Plan started. {added === undefined
+        ? 'Google Calendar access is read-only. '
+        : added > 0
+          ? `Added ${added} ${added === 1 ? 'event' : 'events'} to your demo calendar. `
+          : 'Your suggestions are flexible and stay in this plan. '}
+      Follow-up {followUp ?? 'in a few days'}.
     </p>}
   </article>
 }

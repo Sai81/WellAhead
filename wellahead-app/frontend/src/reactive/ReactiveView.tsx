@@ -97,7 +97,7 @@ export function ReactiveView({ session }: { session: Session }) {
           case 'plan':
             return state.plan && <PlanCard key={step.id} items={state.plan.items} status={state.plan.status}
               problems={state.plan.problems} phase={state.phase} undecided={flow.undecided}
-              followUpAt={state.followUpAt} today={session.today} timezone={session.timezone}
+              started={state.started} demo={session.mode === 'demo'} today={session.today} timezone={session.timezone}
               onAccept={flow.accept} onReject={flow.reject} onReason={flow.revise} onStart={flow.startPlan} />
           case 'notice':
             return <article key={step.id} className={`panel rx-notice rx-${step.notice}`}

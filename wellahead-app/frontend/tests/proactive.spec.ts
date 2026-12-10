@@ -39,6 +39,7 @@ test('a loaded week is explained, questioned, then planned around', async ({ pag
   await items.nth(1).getByRole('button', { name: 'Looks good' }).click()
   await start.click()
   await expect(plan.getByRole('status')).toContainText('Plan started')
+  await expect(plan.getByRole('status')).toContainText('Added 1 event to your demo calendar.')
 })
 
 test('disagreeing with every anticipation plans nothing', async ({ page }) => {

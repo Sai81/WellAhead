@@ -57,7 +57,7 @@ The **Back on track** view (`frontend/src/reactive/`, open with `#back-on-track`
 | `diagnose` | `{"n_days": 3–7, "clarify": true}`, plus `health_scenario` and `calendar_scenario` in demo mode | `status` is `questions`, `plan`, `no_change` or `insufficient_data`, with `comparisons`, `window` and `reference`. When a metric is flagged it also returns `past_calendar` and a `session_id`. With questions it returns `questions_source`. |
 | `answer` | `{"session_id", "answers": [{"question_id", "option_id", "free_text"?}]}` | `{"status": "plan", "plan"}` or `{"status": "safety", "message"}` |
 | `revise` | `{"session_id", "item_id", "reason_id": "commute" \| "too_tired" \| "other_plans"}` | `{"item"}`, or 422 `no_alternative` |
-| `start` | `{"session_id"}` | `{"status": "started", "follow_up_at"}`, or 409 `calendar_conflict` if a planned time is now busy |
+| `start` | `{"session_id"}` | `{"status": "started", "follow_up_at"}`, with `calendar_events_added` in demo mode, or 409 `calendar_conflict` if a planned time is now busy |
 
 - **Comparison.** The recent window is the last `n_days` completed dates (at most 7, so it never overlaps the Your usual reference window). Each metric's average over recorded days is compared with Your usual. Missing days are excluded, never counted as zero. A metric needs at least half the window recorded (minimum 2 days). It is `flagged` when the change reaches `THRESHOLDS` in `reactive.py`: 20% for steps and 10% for sleep. These are starting values for the team to tune.
 - **Calendars.** `past_calendar` and `plan.calendar` group busy periods by local date (`days[].busy`, `busy_minutes`). Busy periods that cross midnight are split. `days: null` means the calendar is unavailable. The plan then uses items without fixed times.

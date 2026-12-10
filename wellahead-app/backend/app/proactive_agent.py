@@ -87,8 +87,8 @@ Rules:
 - Use what the student said in feedback: answer the reason they gave, not a generic fix.
 - Put each item on or before the day it protects, so it is in place in time.
 - Timed items must sit fully inside one of free_gaps. Gaps are candidates, not confirmed free
-  time, so keep timed items short. Items without a fixed time (a wind-down, say) set start and
-  end to null.
+  time, so keep timed items short. Give at least one suitable activity a time when a gap fits.
+  Set repeat to "once" for timed items. For flexible activities, set start and end to null.
 - No medical advice, and no targets that promise to hold a metric steady.
 
 Data (JSON):

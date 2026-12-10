@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from . import baselines, fixtures, health
+from . import baselines, demo_calendar, fixtures, health
 from .calendar import get_calendar_busy
 from .contracts import CalendarBusy, CalendarRange, DateRange, Metric, Mode
 from .db import transaction
@@ -195,7 +195,7 @@ def read_calendar(
 ) -> CalendarBusy:
     window = CalendarRange(start_date=start, end_date=end, timezone=tz)
     if mode == "demo":
-        return fixtures.calendar_busy(window, today, scenario=scenario)
+        return demo_calendar.get_busy(user, window, today, scenario=scenario)
     return get_calendar_busy(user, start, end, tz)
 
 
@@ -210,7 +210,7 @@ def busy_by_day(calendar: CalendarBusy, start: dt.date, end: dt.date, tz: str) -
         start + dt.timedelta(days=i): [] for i in range((end - start).days)
     }
     for interval in calendar["busy"]:
-        labels = {key: interval[key] for key in ("category", "title") if key in interval}
+        labels = {key: interval[key] for key in ("category", "title", "source") if key in interval}
         first = dt.datetime.fromisoformat(interval["start"]).astimezone(zone)
         last = dt.datetime.fromisoformat(interval["end"]).astimezone(zone)
         while first < last:
@@ -350,6 +350,9 @@ def validate_plan(raw: list[dict], upcoming: dict, start: dt.date, end: dt.date)
             dropped += 1
             continue
         seen.add(item.id)
+        if item.start is not None and item.end is not None:
+            busy.append((item.start, item.end))
+            item.repeat = "once"
         items.append(
             item.model_dump(mode="json")
             | {"needs_calendar_check": upcoming["days"] is None and item.start is not None}
@@ -395,17 +398,21 @@ def _load(user: str, session_id: str, *, expect: str) -> dict:
     }
 
 
-def _update(user: str, session_id: str, **fields) -> None:
+def _update(user: str, session_id: str, *, expect: str | None = None, **fields) -> None:
     encoded = {
         key: json.dumps(value) if key in {"context", "answers", "plan"} else value
         for key, value in fields.items()
     }
     assignments = ", ".join(f"{key} = ?" for key in encoded)
     with transaction(database(), write=True) as db:
-        db.execute(
-            f"UPDATE reactive_sessions SET {assignments} WHERE id = ? AND user_id = ?",
-            (*encoded.values(), session_id, user),
-        )
+        condition = " AND status = ?" if expect else ""
+        params = (*encoded.values(), session_id, user)
+        changed = db.execute(
+            f"UPDATE reactive_sessions SET {assignments} WHERE id = ? AND user_id = ?{condition}",
+            (*params, expect) if expect else params,
+        ).rowcount
+        if expect and not changed:
+            raise ReactiveError("wrong_step", "This check-in has already moved on.", 409)
 
 
 # ---------------------------------------------------------------- journey steps
@@ -582,7 +589,7 @@ def revise(user: str, body: ReviseInput, agent: ReactiveAgent) -> dict:
     unknown_calendar = plan["calendar"]["days"] is None
     revised = items[0] | {"needs_calendar_check": unknown_calendar and bool(items[0]["start"])}
     plan["items"] = [revised if i["id"] == current["id"] else i for i in plan["items"]]
-    _update(user, body.session_id, plan=plan)
+    _update(user, body.session_id, expect="planned", plan=plan)
     return {"item": revised}
 
 
@@ -597,22 +604,48 @@ def start(user: str, body: StartInput, clock: Clock) -> dict:
                       context["calendar_scenario"]),
         start_date, end_date, clock.timezone,
     )
+    return activate_plan("reactive_sessions", user, body.session_id, plan, fresh, clock)
+
+
+def activate_plan(
+    table: Literal["reactive_sessions", "proactive_sessions"],
+    user: str, session_id: str, plan: dict, fresh: dict, clock: Clock,
+) -> dict:
+    """Start the reviewed plan and book its timed demo items in one transaction."""
+    start_date = dt.date.fromisoformat(plan["window"]["start_date"])
+    end_date = dt.date.fromisoformat(plan["window"]["end_date"])
+    window = CalendarRange(start_date=start_date, end_date=end_date, timezone=clock.timezone)
+    follow_up = dt.datetime.combine(end_date - dt.timedelta(days=1), dt.time(19),
+                                   ZoneInfo(clock.timezone))
+    result = {"status": "started", "follow_up_at": follow_up.isoformat()}
     busy = _intervals(fresh)
-    clashes = [
-        i["id"] for i in plan["items"] if i["start"] and any(
-            dt.datetime.fromisoformat(i["start"]) < b_end
-            and b_start < dt.datetime.fromisoformat(i["end"])
-            for b_start, b_end in busy
-        )
-    ]
-    if clashes:
-        raise ReactiveError(
-            "calendar_conflict",
-            "Your calendar changed and a planned time is now busy. Mark it “Doesn’t fit” to "
-            "pick another time.",
-            409,
-        )
-    zone = ZoneInfo(clock.timezone)
-    follow_up = dt.datetime.combine(end_date - dt.timedelta(days=1), dt.time(19), zone)
-    _update(user, body.session_id, status="started", started_at=clock.now.isoformat())
-    return {"status": "started", "follow_up_at": follow_up.isoformat()}
+    with transaction(database(), write=True) as db:
+        # Another plan can start after the calendar read. Look for those events with the lock held.
+        if clock.mode == "demo":
+            busy.extend(
+                (dt.datetime.fromisoformat(block["start"]), dt.datetime.fromisoformat(block["end"]))
+                for block in demo_calendar.scheduled_intervals(db, user, window)
+            )
+        for item in plan["items"]:
+            if item["start"] and any(
+                dt.datetime.fromisoformat(item["start"]) < end
+                and start < dt.datetime.fromisoformat(item["end"]) for start, end in busy
+            ):
+                raise ReactiveError(
+                    "calendar_conflict",
+                    "Your calendar changed and a planned time is now busy. Run the check again "
+                    "to plan around your current availability.",
+                    409,
+                )
+        changed = db.execute(
+            f"UPDATE {table} SET status = 'started', started_at = ? "
+            "WHERE id = ? AND user_id = ? AND status = 'planned' AND plan = ?",
+            (clock.now.isoformat(), session_id, user, json.dumps(plan)),
+        ).rowcount
+        if not changed:
+            raise ReactiveError("wrong_step", "The plan changed. Review it again.", 409)
+        if clock.mode == "demo":
+            result["calendar_events_added"] = demo_calendar.add_events(
+                db, user, session_id, plan["items"]
+            )
+    return result

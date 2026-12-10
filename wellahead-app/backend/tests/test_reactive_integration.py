@@ -55,9 +55,19 @@ def test_flagged_steps_lead_to_questions_then_a_plan_that_avoids_busy_times(brow
     started = client.post(f"{ROUTE}/start", headers=headers,
                           json={"session_id": result["session_id"]})
     assert started.json["status"] == "started"
+    assert started.json["calendar_events_added"] == len(timed)
     again = client.post(f"{ROUTE}/start", headers=headers,
                         json={"session_id": result["session_id"]})
     assert again.status_code == 409
+    query = plan["window"] | {"timezone": "UTC"}
+    blocks = client.get("/api/v1/calendar/busy", query_string=query).json["busy"]
+    added = [b for b in blocks if b.get("source") == "wellahead"]
+    assert [(b["title"], datetime.fromisoformat(b["start"])) for b in added] == sorted(
+        [(i["title"], datetime.fromisoformat(i["start"])) for i in timed], key=lambda entry: entry[1]
+    )
+    other = client.application.test_client()
+    other_blocks = other.get("/api/v1/calendar/busy", query_string=query).json["busy"]
+    assert not any(b.get("source") == "wellahead" for b in other_blocks)
 
 
 def test_sessions_belong_to_one_browser(browser):
@@ -117,6 +127,9 @@ def test_unknown_calendar_still_plans_without_fixed_times(browser):
     assert result["past_calendar"]["status"] == "unavailable"
     assert result["plan"]["calendar"]["days"] is None
     assert result["plan"]["items"] and all(i["start"] is None for i in result["plan"]["items"])
+    started = client.post(f"{ROUTE}/start", headers=headers,
+                          json={"session_id": result["session_id"]})
+    assert started.json["calendar_events_added"] == 0
 
 
 def test_watch_off_defers_activity_suggestions(browser):

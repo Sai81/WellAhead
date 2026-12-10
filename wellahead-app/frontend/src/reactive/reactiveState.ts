@@ -1,4 +1,4 @@
-import type { AnswerResponse, Answer, Comparison, DiagnoseRequest, DiagnoseResponse, GroupedCalendar, PlanItem, Question } from './types'
+import type { AnswerResponse, Answer, Comparison, DiagnoseRequest, DiagnoseResponse, GroupedCalendar, PlanItem, Question, StartResponse } from './types'
 
 /** Where the check-in is. Only one phase accepts input at a time. */
 export type Phase =
@@ -31,7 +31,7 @@ export type ReactiveState = {
   timeline: Step[]
   answers: Record<string, Answer>
   plan: { items: PlanItem[]; status: Record<string, ItemStatus>; problems: Record<string, string>; dropped: number } | null
-  followUpAt: string | null
+  started: StartResponse | null
 }
 
 export const N_MIN = 3
@@ -44,7 +44,7 @@ export const initialState: ReactiveState = {
   timeline: [],
   answers: {},
   plan: null,
-  followUpAt: null,
+  started: null,
 }
 
 export type Action =
@@ -58,7 +58,7 @@ export type Action =
   | { type: 'item'; itemId: string; status: ItemStatus; problem?: string }
   | { type: 'item_revised'; item: PlanItem }
   | { type: 'start' }
-  | { type: 'started'; followUpAt: string }
+  | { type: 'started'; res: StartResponse }
   | { type: 'failed'; message: string; backTo: Phase }
 
 let counter = 0
@@ -146,7 +146,7 @@ export function reducer(state: ReactiveState, action: Action): ReactiveState {
     case 'start':
       return { ...state, phase: 'starting' }
     case 'started':
-      return { ...state, phase: 'started', followUpAt: action.followUpAt }
+      return { ...state, phase: 'started', started: action.res }
     case 'failed': {
       // If starting failed (e.g. the calendar changed), let the student review timed items again.
       const plan = state.plan && action.backTo === 'reviewing'

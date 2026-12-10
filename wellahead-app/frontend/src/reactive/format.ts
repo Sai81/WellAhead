@@ -31,7 +31,7 @@ export function dayLabel(date: string, today: string): string {
 }
 
 export function itemWhen(item: PlanItem, today: string, timezone: string): { day: string; time: string } {
-  if (item.repeat === 'daily') return { day: 'Each day', time: 'Any time' }
+  if (item.repeat === 'daily' && !item.start) return { day: 'Each day', time: 'Any time' }
   const day = dayLabel(item.date, today)
   if (!item.start || !item.end) return { day, time: 'Your choice' }
   const format = new Intl.DateTimeFormat(undefined, { timeZone: timezone, hour: 'numeric', minute: '2-digit' })

@@ -12,6 +12,8 @@ make setup
 
 In separate terminals, run `make dev-api` and `make dev-web`. Open [the dashboard](http://localhost:5173). By default the app runs with labeled synthetic data. You can edit and reset a goal or look up a date range in Calendar availability. Local databases live under the ignored `var/` directory.
 
+In demo mode, review a plan in **Back on track** or **Look ahead**, then start it to book its timed activities. Find them under **Scheduled by WellAhead** on the dashboard. They also count as busy time in later demo runs. Flexible suggestions stay in the plan. Live Google Calendar access is read-only.
+
 ```sh
 make lint test build
 cd frontend

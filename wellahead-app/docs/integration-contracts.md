@@ -82,3 +82,26 @@ How the questions and new times work:
 - **Who wrote each step.** `source` in each reply is `model` or `rules`. `written_by` is stored per round in `schedule_rounds`.
 - **Ending.** After 3 rounds (`MAX_ROUNDS`), remaining items become "at a time you choose". Free text that mentions feeling unwell returns `status: "safety"`.
 - **Old routes.** `POST /api/v1/reactive/revise` and `POST /api/v1/proactive/revise` are still available, but the plan card no longer calls them.
+
+## After-plan check-in
+
+Once a started reactive plan reaches its check-in time (7pm on the plan's last day, `reactive.follow_up_time`), Back on track shows **"How did your plan go?"** (`backend/app/checkin.py`, `checkin_coach.py`, `checkin_routes.py`, migrations 008 and 009; screen side `frontend/src/feedback/CheckInCard.tsx`). Demo mode shows it straight after the plan starts.
+
+1. **How each item went.** For each item the student picks *Did it*, *Skipped it* or *Didn't fit after all*. `POST /api/v1/feedback/outcomes` saves them, once per plan.
+2. **Missed items.** A self-compassion opening line appears, then **"What got in the way?"** opens inside that item. Each option is a COM-B barrier:
+   - *Something else took that time*: opportunity
+   - *It slipped my mind*: capability
+   - *I was too tired*: capability
+   - *I wasn't feeling it*: motivation
+   - *The place or weather didn't work*: opportunity
+3. **Reflection and follow-up.** After the barrier, a one-line reflection in motivational-interviewing style, then one follow-up question tied to a BCT Taxonomy v1 technique: problem solving (1.2), prompts/cues (7.1), graded tasks (8.7), social support (3.1) or restructuring the environment (12.1).
+4. **Done items.** An affirmation, then an optional "How should it go next time?" (keep it the same, a bit longer, a bit easier).
+5. **Suggestions.** After saving, `POST /api/v1/feedback/reflect` turns each set of answers into a suggestion for the next plan. Each suggestion has an if-then plan (implementation intention), a backup plan for the same barrier (coping planning), a time checked against the calendar (`fit`: `fits`, `unknown`, `no_slot` or `flexible`), and the technique it is based on. The student picks **Keep for next plan** or **Not for me** (`POST /api/v1/feedback/suggestions/<id>/decision`). *It's not a priority right now* drops the item, respecting autonomy.
+
+| Route | Returns |
+|---|---|
+| `GET checkins` | Started plans with no outcomes yet, with `follow_up_at` and `due` |
+| `POST outcomes` | `{"status": "saved", "done", "total"}` |
+| `GET questions` | The question catalog: opening line, barriers (label, COM-B, reflection, follow-up question and options) and the done-item question |
+| `POST reflect` | `reflection_id`, `com_b`, `technique`, `message` and `suggestion` (or `null`) |
+| `POST suggestions/<id>/decision` | The saved decision (`kept` or `dismissed`) |

@@ -1,0 +1,12 @@
+.fb-opening { margin: 0 0 .75rem; color: var(--muted); }
+.fb-item { display: grid; gap: .75rem; }
+.fb-item-title { margin: 0; }
+.fb-question { display: grid; gap: .45rem; }
+.fb-question h3, .fb-question h4 { margin: 0; font-size: .9rem; }
+.rx-item .fb-question { padding-left: .1rem; }
+.fb-reflection { margin: 0; background: #f2f5f0; border-radius: .5rem; padding: .5rem .65rem; }
+.fb-suggestion { display: grid; gap: .35rem; border: 1px solid var(--line, #d9e0d6); border-radius: .75rem; padding: .8rem; }
+.fb-suggestion h3, .fb-suggestion p { margin: 0; }
+.fb-if-then { font-weight: 600; }
+.fb-tag { font-size: .75rem; color: var(--muted); border-top: 1px dashed var(--line, #d9e0d6); padding-top: .4rem; }
+.fb-suggestion .rx-start { display: flex; gap: .5rem; align-items: center; margin-top: .35rem; }

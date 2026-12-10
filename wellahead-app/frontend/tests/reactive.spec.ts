@@ -90,3 +90,50 @@ test('testing options cover sparse data and the no-clarification baseline', asyn
   await expect(page.getByText('quick question')).toHaveCount(0)
   await expect(page.getByText('Your 3-day plan')).toBeVisible()
 })
+
+test('after starting a plan the student can check in on how it went', async ({ page }) => {
+  await openCheckIn(page)
+  await page.getByText('Testing options').click()
+  await page.getByLabel('Ask clarifying questions').uncheck()
+  await page.getByRole('button', { name: 'Run check-in' }).click()
+
+  const plan = page.getByRole('article').filter({ hasText: 'Your 3-day plan' })
+  const items = plan.getByRole('listitem')
+  await expect(items).toHaveCount(2)
+  await items.nth(0).getByRole('button', { name: 'Looks good' }).click()
+  await items.nth(1).getByRole('button', { name: 'Looks good' }).click()
+  await plan.getByRole('button', { name: 'Start 3-day plan' }).click()
+  await expect(plan.getByRole('status')).toContainText('Plan started')
+
+  const checkIn = page.getByRole('article').filter({ hasText: 'How did your plan go?' })
+  const save = checkIn.getByRole('button', { name: 'Save check-in' })
+  await expect(save).toBeDisabled()
+  const rows = checkIn.getByRole('listitem')
+
+  // Done items get an optional question; missed items open the barrier question right away.
+  await rows.nth(0).getByRole('button', { name: 'Did it' }).click()
+  await rows.nth(0).getByRole('button', { name: 'Keep it the same' }).click()
+  await rows.nth(1).getByRole('button', { name: 'Didn’t fit after all' }).click()
+  await expect(checkIn).toContainText('Plans that meet a real week')
+  await rows.nth(1).getByRole('button', { name: 'It slipped my mind' }).click()
+  await expect(rows.nth(1)).toContainText("It just doesn't have a trigger yet")
+  await expect(save).toBeDisabled()  // the follow-up question still needs an answer
+  await rows.nth(1).getByRole('button', { name: 'Finish lunch' }).click()
+  await rows.nth(1).getByLabel('Anything else to note? (optional)').fill('Lab ran late')
+  await save.click()
+
+  // After saving: one suggestion per answered item, each kept or skipped.
+  const next = page.getByRole('article').filter({ hasText: 'For your next plan' })
+  const lunch = next.getByLabel('Suggestion: 15-minute walk').filter({ hasText: 'When I finish lunch' })
+  await expect(lunch).toContainText("When I finish lunch, I'll start my 15-minute walk.")
+  await expect(lunch).toContainText('Prompts/cues (BCT 7.1)')
+  const finish = next.getByRole('button', { name: 'Finish check-in' })
+  await expect(finish).toBeDisabled()
+  await lunch.getByRole('button', { name: 'Keep for next plan' }).click()
+  await expect(lunch.getByRole('status')).toHaveText('Kept for your next plan.')
+  await next.getByRole('button', { name: 'Not for me' }).click()  // the done item's idea
+  await finish.click()
+
+  await expect(page.getByRole('status').filter({ hasText: 'Thanks — saved' }))
+    .toContainText('You did 1 of 2. 1 idea kept for your next plan.')
+})

@@ -1,7 +1,7 @@
 """The schedule feedback loop: Doesn't fit -> COM-B questions -> alternatives -> repeat."""
 
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from conftest import csrf_headers
@@ -73,12 +73,17 @@ def pick(questions, why="tired", when="morning", free_text=None):
 
 def busy_overlap(client, headers, item):
     """"fits" when no busy period in the demo calendar overlaps the item."""
-    day = item["start"][:10]
-    busy = client.get(f"/api/v1/calendar/busy?start_date={day}&end_date={day}").json
     start, end = datetime.fromisoformat(item["start"]), datetime.fromisoformat(item["end"])
     clash = any(start < datetime.fromisoformat(b["end"]) and datetime.fromisoformat(b["start"]) < end
-                for b in busy.get("busy") or [])
+                for b in busy_on(client, item["start"][:10]))
     return "conflict" if clash else "fits"
+
+def busy_on(client, day: str) -> list[dict]:
+    """The demo calendar's busy periods for one day (fails loudly if it can't be read)."""
+    after = (date.fromisoformat(day) + timedelta(days=1)).isoformat()
+    reply = client.get(f"/api/v1/calendar/busy?start_date={day}&end_date={after}&timezone=UTC").json
+    assert reply["status"] == "ready", reply
+    return reply["busy"]
 
 
 # ---------------------------------------------------------------- rules (no model)

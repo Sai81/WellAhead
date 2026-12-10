@@ -11,6 +11,7 @@ from pydantic import ValidationError
 
 from . import (
     baselines,
+    checkin_routes,
     fixtures,
     google_connection,
     health,
@@ -266,4 +267,5 @@ def create_app(overrides: dict | None = None) -> Flask:
     app.register_blueprint(reactive_routes.blueprint)
     app.register_blueprint(proactive_routes.blueprint)
     app.register_blueprint(schedule_routes.blueprint)
+    app.register_blueprint(checkin_routes.blueprint)
     return app

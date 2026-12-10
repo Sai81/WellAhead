@@ -573,6 +573,12 @@ def revise(user: str, body: ReviseInput, agent: ReactiveAgent) -> dict:
     return {"item": revised}
 
 
+def follow_up_time(plan: dict, tz: str) -> dt.datetime:
+    """When to ask how the plan went: 7pm on the plan's last day."""
+    end_date = dt.date.fromisoformat(plan["window"]["end_date"])
+    return dt.datetime.combine(end_date - dt.timedelta(days=1), dt.time(19), ZoneInfo(tz))
+
+
 def start(user: str, body: StartInput, clock: Clock) -> dict:
     stored = _load(user, body.session_id, expect="planned")
     context, plan = stored["context"], stored["plan"]
@@ -599,7 +605,6 @@ def start(user: str, body: StartInput, clock: Clock) -> dict:
             "pick another time.",
             409,
         )
-    zone = ZoneInfo(clock.timezone)
-    follow_up = dt.datetime.combine(end_date - dt.timedelta(days=1), dt.time(19), zone)
+    follow_up = follow_up_time(plan, clock.timezone)
     _update(user, body.session_id, status="started", started_at=clock.now.isoformat())
     return {"status": "started", "follow_up_at": follow_up.isoformat()}

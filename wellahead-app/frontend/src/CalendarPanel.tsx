@@ -30,6 +30,13 @@ export function CalendarPanel({ session, onLoaded }: {
   }, [session.today, session.timezone, days])
 
   const categorised = Boolean(calendar?.busy?.some(block => block.category))
+  const scheduled = calendar?.busy?.filter(block => block.source === 'wellahead') ?? []
+  const eventDate = new Intl.DateTimeFormat(undefined, {
+    timeZone: session.timezone, weekday: 'short', month: 'short', day: 'numeric',
+  })
+  const eventTime = new Intl.DateTimeFormat(undefined, {
+    timeZone: session.timezone, hour: 'numeric', minute: '2-digit',
+  })
 
   return <section className="panel calendar-panel" aria-labelledby="calendar-title">
     <div className="section-heading">
@@ -51,5 +58,17 @@ export function CalendarPanel({ session, onLoaded }: {
       <p className="warning">Availability unknown ({calendar.error_code}).</p>}
 
     {calendar?.busy && <BusyStack busy={calendar.busy} from={session.today} days={days} timeZone={session.timezone} />}
+
+    {scheduled.length > 0 && <section aria-labelledby="scheduled-events">
+      <h3 id="scheduled-events">Scheduled by WellAhead</h3>
+      <ul>
+        {scheduled.map(event => {
+          const start = new Date(event.start)
+          return <li key={event.start}>
+            <strong>{event.title}</strong> · {eventDate.format(start)} · {eventTime.formatRange(start, new Date(event.end))}
+          </li>
+        })}
+      </ul>
+    </section>}
   </section>
 }

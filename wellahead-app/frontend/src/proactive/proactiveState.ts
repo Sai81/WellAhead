@@ -1,5 +1,5 @@
 import type { ItemStatus, Phase } from '../reactive/reactiveState'
-import type { GroupedCalendar, PlanItem } from '../reactive/types'
+import type { GroupedCalendar, PlanItem, StartResponse } from '../reactive/types'
 import type {
   Anticipation,
   Baseline,
@@ -50,7 +50,7 @@ export type ProactiveState = {
   timeline: Step[]
   feedback: Record<string, Feedback>
   plan: { items: PlanItem[]; status: Record<string, ItemStatus>; problems: Record<string, string>; dropped: number } | null
-  followUpAt: string | null
+  started: StartResponse | null
 }
 
 export const N_MIN = 3
@@ -63,7 +63,7 @@ export const initialState: ProactiveState = {
   timeline: [],
   feedback: {},
   plan: null,
-  followUpAt: null,
+  started: null,
 }
 
 export type Action =
@@ -76,8 +76,12 @@ export type Action =
   | { type: 'feedback_done'; res: FeedbackResponse }
   | { type: 'item'; itemId: string; status: ItemStatus; problem?: string }
   | { type: 'item_revised'; item: PlanItem }
+  // From the schedule feedback loop (feedback/useScheduleLoop.ts).
+  | { type: 'replace_items'; items: PlanItem[]; status: ItemStatus }
+  | { type: 'safety'; message: string }
+  | { type: 'problem'; message: string }
   | { type: 'start' }
-  | { type: 'started'; followUpAt: string }
+  | { type: 'started'; res: StartResponse }
   | { type: 'failed'; message: string; backTo: ProactivePhase }
 
 let counter = 0
@@ -180,10 +184,27 @@ export function reducer(state: ProactiveState, action: Action): ProactiveState {
         },
       }
     }
+    case 'replace_items': {
+      if (!state.plan) return state
+      const byOld = new Map(action.items.map(item => [item.replaces ?? item.id, item]))
+      const items = state.plan.items.map(item => byOld.get(item.id) ?? item)
+      const fresh = new Set(action.items.map(item => item.id))
+      return {
+        ...state,
+        plan: {
+          ...state.plan, items, problems: {},
+          status: Object.fromEntries(items.map(i => [i.id, fresh.has(i.id) ? action.status : state.plan!.status[i.id] ?? 'pending'])),
+        },
+      }
+    }
+    case 'safety':
+      return { ...state, phase: 'ended', timeline: [...state.timeline, notice('safety', action.message)] }
+    case 'problem':
+      return { ...state, timeline: [...state.timeline, notice('error', action.message)] }
     case 'start':
       return { ...state, phase: 'starting' }
     case 'started':
-      return { ...state, phase: 'started', followUpAt: action.followUpAt }
+      return { ...state, phase: 'started', started: action.res }
     case 'failed': {
       // If starting failed (e.g. the calendar changed), let the student review timed items again.
       const plan = state.plan && action.backTo === 'reviewing'
@@ -207,9 +228,10 @@ export function canSubmit(state: ProactiveState): boolean {
   })
 }
 
+/** Items not yet marked Looks good or Doesn't fit. */
 export function undecided(state: ProactiveState): number {
   if (!state.plan) return 0
-  return Object.values(state.plan.status).filter(s => s !== 'accepted' && s !== 'revised').length
+  return Object.values(state.plan.status).filter(s => s === 'pending').length
 }
 
 /** The reactive plan card expects its own phase names; only these three overlap. */

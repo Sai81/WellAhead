@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from . import baselines
+from . import baselines, feedback_prefs
 from .contracts import DateRange, Metric
 from .db import transaction
 from .google_connection import database
@@ -31,6 +31,7 @@ from .reactive import (
     ID,
     Clock,
     ReactiveError,
+    activate_plan,
     busy_by_day,
     free_gaps,
     read_calendar,
@@ -311,28 +312,24 @@ def _load(user: str, session_id: str, *, expect: str) -> dict:
     }
 
 
-def _update(user: str, session_id: str, **fields) -> None:
+def _update(user: str, session_id: str, *, expect: str | None = None, **fields) -> None:
     encoded = {
         key: json.dumps(value) if key in {"context", "feedback", "plan"} else value
         for key, value in fields.items()
     }
     assignments = ", ".join(f"{key} = ?" for key in encoded)
     with transaction(database(), write=True) as db:
-        db.execute(
-            f"UPDATE proactive_sessions SET {assignments} WHERE id = ? AND user_id = ?",
-            (*encoded.values(), session_id, user),
-        )
+        condition = " AND status = ?" if expect else ""
+        params = (*encoded.values(), session_id, user)
+        changed = db.execute(
+            f"UPDATE proactive_sessions SET {assignments} WHERE id = ? AND user_id = ?{condition}",
+            (*params, expect) if expect else params,
+        ).rowcount
+        if expect and not changed:
+            raise ReactiveError("wrong_step", "This look ahead has already moved on.", 409)
 
 
 # ---------------------------------------------------------------- journey steps
-
-
-def _intervals(calendar: dict) -> list[tuple[dt.datetime, dt.datetime]]:
-    return [
-        (dt.datetime.fromisoformat(b["start"]), dt.datetime.fromisoformat(b["end"]))
-        for day in calendar["days"] or []
-        for b in day["busy"]
-    ]
 
 
 def _source(context: dict, step: str) -> str:
@@ -400,7 +397,10 @@ def look_ahead(user: str, body: LookAheadInput, clock: Clock, agent: ProactiveAg
         "upcoming_calendar": upcoming,
         "day_load": load,
         "signals": load_signals(load),
-        "free_gaps": free_gaps(upcoming, clock.timezone, clock.now),
+        # Saved timing preferences: avoided times out, preferred times first.
+        "free_gaps": feedback_prefs.apply(
+            user, free_gaps(upcoming, clock.timezone, clock.now), clock.timezone),
+        "preferences": feedback_prefs.list_preferences(user),
         "feedback": [],
     }
     result["day_load"] = load
@@ -501,14 +501,13 @@ def revise(user: str, body: ReviseInput, agent: ProactiveAgent) -> dict:
     }
     items, _ = validate_plan([raw | {"id": current["id"], "revised": True}], blocked, start, end)
     if not items:
-        # Step (k) of the journey: this is where the schedule-feedback component takes over on the
-        # same screen. Everything it needs is already stored on the session: the item the student
-        # turned down, `upcoming_calendar`, `free_gaps` and the feedback they gave. Wiring it is a
-        # route that loads the session and calls it in place of this error.
+        # Step (k) of the journey now runs through the schedule feedback loop
+        # (schedule_feedback.py, /api/v1/feedback/schedule with "journey": "proactive"), which the
+        # plan card uses for "Doesn't fit". This route stays for direct API callers.
         raise ReactiveError("no_alternative", "No other time fits. Try a different reason.", 422)
     revised = items[0]
     plan["items"] = [revised if i["id"] == current["id"] else i for i in plan["items"]]
-    _update(user, body.session_id, plan=plan)
+    _update(user, body.session_id, expect="planned", plan=plan)
     return {"item": revised}
 
 
@@ -523,28 +522,7 @@ def start(user: str, body: StartInput, clock: Clock) -> dict:
                       context["calendar_scenario"]),
         start_date, end_date, clock.timezone,
     )
-    busy = _intervals(fresh)
-    clashes = [
-        i["id"]
-        for i in plan["items"]
-        if i["start"]
-        and any(
-            dt.datetime.fromisoformat(i["start"]) < b_end
-            and b_start < dt.datetime.fromisoformat(i["end"])
-            for b_start, b_end in busy
-        )
-    ]
-    if clashes:
-        raise ReactiveError(
-            "calendar_conflict",
-            "Your calendar changed and a planned time is now busy. Mark it “Doesn’t fit” to "
-            "pick another time.",
-            409,
-        )
-    zone = ZoneInfo(clock.timezone)
-    follow_up = dt.datetime.combine(end_date - dt.timedelta(days=1), dt.time(19), zone)
-    _update(user, body.session_id, status="started", started_at=clock.now.isoformat())
-    return {"status": "started", "follow_up_at": follow_up.isoformat()}
+    return activate_plan("proactive_sessions", user, body.session_id, plan, fresh, clock)
 
 
 # Demo-mode scenarios live in fixtures.py, keyed by the names in `LookAheadInput`. `week_ahead` is

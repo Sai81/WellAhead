@@ -77,7 +77,30 @@ export type PlanItem = {
   evidence_refs: string[]
   revised: boolean
   needs_calendar_check: boolean
+  // Set on an alternative from the schedule feedback loop.
+  replaces?: string
+  com_b?: 'capability' | 'opportunity' | 'motivation'
 }
+
+/** A schedule feedback question: why a time isn't feasible, with COM-B-tagged options. */
+export type ScheduleQuestion = {
+  id: string
+  item_id: string
+  kind: 'why' | 'when'
+  text: string
+  options: { id: string; label: string; com_b: 'capability' | 'opportunity' | 'motivation' | 'other' }[]
+  allow_free_text: boolean
+}
+
+export type ScheduleQuestionsResponse =
+  | { status: 'questions'; round_id: string; round: number; questions: ScheduleQuestion[]; source: Source }
+  | { status: 'round_limit'; round: number; items: PlanItem[] }
+
+export type DetectedPreference = { window: string; stance: 'avoid' | 'prefer'; label: string; replaces?: string | null }
+
+export type ScheduleAlternativesResponse =
+  | { status: 'alternatives'; round: number; alternatives: PlanItem[]; source: Source; detected_preferences: DetectedPreference[] }
+  | { status: 'safety'; message: string }
 
 export type Plan = {
   window: { start_date: string; end_date: string }
@@ -103,6 +126,8 @@ export type DiagnoseResponse = Evidence & (
 )
 
 export type AnswerResponse = { status: 'plan'; plan: Plan } | { status: 'safety'; message: string }
+
+export type StartResponse = { status: 'started'; follow_up_at: string; calendar_events_added?: number }
 
 export type DiagnoseRequest = {
   n_days: number

@@ -1,6 +1,7 @@
 import { useReducer } from 'react'
 import { write, type Session } from '../api'
-import type { PlanItem } from '../reactive/types'
+import type { ItemStatus } from '../reactive/reactiveState'
+import type { PlanItem, StartResponse } from '../reactive/types'
 import {
   canSubmit,
   initialState,
@@ -52,23 +53,11 @@ export function useProactiveFlow(session: Session, referenceDays: 7 | 14 = 14) {
     if (res) dispatch({ type: 'feedback_done', res })
   }
 
-  async function revise(itemId: string, reasonId: string) {
-    if (!state.sessionId) return
-    dispatch({ type: 'item', itemId, status: 'revising' })
-    try {
-      const { item } = await write<{ item: PlanItem }>('/proactive/revise', 'POST', session,
-        { session_id: state.sessionId, item_id: itemId, reason_id: reasonId })
-      dispatch({ type: 'item_revised', item })
-    } catch (problem) {
-      dispatch({ type: 'item', itemId, status: 'asking', problem: message(problem, 'Couldn’t find another time.') })
-    }
-  }
-
   async function startPlan() {
     if (!state.sessionId || undecided(state) > 0) return
     dispatch({ type: 'start' })
-    const res = await call<{ follow_up_at: string }>('/start', { session_id: state.sessionId }, 'reviewing')
-    if (res) dispatch({ type: 'started', followUpAt: res.follow_up_at })
+    const res = await call<StartResponse>('/start', { session_id: state.sessionId }, 'reviewing')
+    if (res) dispatch({ type: 'started', res })
   }
 
   return {
@@ -79,10 +68,13 @@ export function useProactiveFlow(session: Session, referenceDays: 7 | 14 = 14) {
     pick: (anticipationId: string, optionId: string) => dispatch({ type: 'pick', anticipationId, optionId }),
     setFreeText: (anticipationId: string, text: string) => dispatch({ type: 'free_text', anticipationId, text }),
     accept: (itemId: string) => dispatch({ type: 'item', itemId, status: 'accepted' }),
-    reject: (itemId: string) => dispatch({ type: 'item', itemId, status: 'asking' }),
+    // "Doesn't fit" hands the item to the schedule feedback loop (feedback/useScheduleLoop.ts).
+    reject: (itemId: string) => dispatch({ type: 'item', itemId, status: 'infeasible' }),
+    replaceItems: (items: PlanItem[], status: ItemStatus) => dispatch({ type: 'replace_items', items, status }),
+    safety: (text: string) => dispatch({ type: 'safety', message: text }),
+    problem: (text: string) => dispatch({ type: 'problem', message: text }),
     run,
     submitFeedback,
-    revise,
     startPlan,
   }
 }

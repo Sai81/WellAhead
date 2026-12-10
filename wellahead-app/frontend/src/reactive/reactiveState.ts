@@ -1,4 +1,4 @@
-import type { AnswerResponse, Answer, Comparison, ContextMeasure, DiagnoseRequest, DiagnoseResponse, GroupedCalendar, PlanItem, Question } from './types'
+import type { AnswerResponse, Answer, Comparison, ContextMeasure, DiagnoseRequest, DiagnoseResponse, GroupedCalendar, PlanItem, Question, StartResponse } from './types'
 
 /** Where the check-in is. Only one phase accepts input at a time. */
 export type Phase =
@@ -7,6 +7,10 @@ export type Phase =
   | 'awaiting_answers'
   | 'planning' // backend reads upcoming calendar, asks the agent for a plan
   | 'reviewing'
+  // The schedule feedback loop (feedback/useScheduleLoop.ts) shows these on the plan card.
+  | 'round_asking' // items marked "Doesn't fit": backend asks the model why
+  | 'round_answering'
+  | 'round_working' // answers sent: backend asks the model for alternative times
   | 'starting'
   | 'started'
   | 'ended' // nothing to plan: no change, not enough data, safety, or an error
@@ -22,7 +26,8 @@ export type Step =
   | { kind: 'plan'; id: string }
   | { kind: 'notice'; id: string; notice: NoticeKind; message: string }
 
-export type ItemStatus = 'pending' | 'accepted' | 'asking' | 'revising' | 'revised'
+// pending -> accepted ("Looks good") or infeasible ("Doesn't fit"). New times start pending again.
+export type ItemStatus = 'pending' | 'accepted' | 'infeasible' | 'asking' | 'revising' | 'revised'
 
 export type ReactiveState = {
   phase: Phase
@@ -31,7 +36,7 @@ export type ReactiveState = {
   timeline: Step[]
   answers: Record<string, Answer>
   plan: { items: PlanItem[]; status: Record<string, ItemStatus>; problems: Record<string, string>; dropped: number } | null
-  followUpAt: string | null
+  started: StartResponse | null
 }
 
 export const N_MIN = 3
@@ -44,7 +49,7 @@ export const initialState: ReactiveState = {
   timeline: [],
   answers: {},
   plan: null,
-  followUpAt: null,
+  started: null,
 }
 
 export type Action =
@@ -57,8 +62,12 @@ export type Action =
   | { type: 'answer_done'; res: AnswerResponse }
   | { type: 'item'; itemId: string; status: ItemStatus; problem?: string }
   | { type: 'item_revised'; item: PlanItem }
+  // From the schedule feedback loop.
+  | { type: 'replace_items'; items: PlanItem[]; status: ItemStatus }
+  | { type: 'safety'; message: string }
+  | { type: 'problem'; message: string }
   | { type: 'start' }
-  | { type: 'started'; followUpAt: string }
+  | { type: 'started'; res: StartResponse }
   | { type: 'failed'; message: string; backTo: Phase }
 
 let counter = 0
@@ -75,6 +84,17 @@ function withPlan(state: ReactiveState, items: PlanItem[], dropped: number): Rea
     plan: { items, dropped, problems: {}, status: Object.fromEntries(items.map(i => [i.id, 'pending' as ItemStatus])) },
     timeline: [...state.timeline, { kind: 'plan', id: uid('plan') }],
   }
+}
+
+/** Swap each item an alternative `replaces` (or with the same id) for the new version. */
+function replaceItems(state: ReactiveState, incoming: PlanItem[], status: ItemStatus): ReactiveState {
+  if (!state.plan) return state
+  const byOld = new Map(incoming.map(item => [item.replaces ?? item.id, item]))
+  const items = state.plan.items.map(item => byOld.get(item.id) ?? item)
+  const fresh = new Set(incoming.map(item => item.id))
+  const statuses = Object.fromEntries(items.map(item => [item.id,
+    fresh.has(item.id) ? status : state.plan!.status[item.id] ?? 'pending']))
+  return { ...state, plan: { ...state.plan, items, status: statuses, problems: {} } }
 }
 
 export function reducer(state: ReactiveState, action: Action): ReactiveState {
@@ -143,13 +163,19 @@ export function reducer(state: ReactiveState, action: Action): ReactiveState {
         },
       }
     }
+    case 'replace_items':
+      return replaceItems(state, action.items, action.status)
+    case 'safety':
+      return { ...state, phase: 'ended', timeline: [...state.timeline, notice('safety', action.message)] }
+    case 'problem':
+      return { ...state, timeline: [...state.timeline, notice('error', action.message)] }
     case 'start':
       return { ...state, phase: 'starting' }
     case 'started':
-      return { ...state, phase: 'started', followUpAt: action.followUpAt }
+      return { ...state, phase: 'started', started: action.res }
     case 'failed': {
       // If starting failed (e.g. the calendar changed), let the student review timed items again.
-      const plan = state.plan && action.backTo === 'reviewing'
+      const plan = state.plan && action.backTo === 'reviewing' && state.phase === 'starting'
         ? {
             ...state.plan,
             status: Object.fromEntries(state.plan.items.map(i => [i.id, i.start ? 'pending' as ItemStatus : state.plan!.status[i.id]])),
@@ -170,7 +196,8 @@ export function canSubmit(state: ReactiveState): boolean {
   })
 }
 
+/** Items not yet marked Looks good or Doesn't fit. */
 export function undecided(state: ReactiveState): number {
   if (!state.plan) return 0
-  return Object.values(state.plan.status).filter(s => s !== 'accepted' && s !== 'revised').length
+  return Object.values(state.plan.status).filter(s => s === 'pending').length
 }

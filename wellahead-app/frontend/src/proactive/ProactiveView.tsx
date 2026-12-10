@@ -1,5 +1,8 @@
 import { useEffect, useRef } from 'react'
 import type { Session } from '../api'
+import { TimingPreferences } from '../feedback/preferences'
+import '../feedback/feedback.css'
+import { useScheduleLoop } from '../feedback/useScheduleLoop'
 import { PlanCard } from '../reactive/PlanCard'
 import '../reactive/reactive.css'
 import { N_MAX, N_MIN, planPhase, type NoticeKind } from './proactiveState'
@@ -35,6 +38,11 @@ const LOADING = {
 export function ProactiveView({ session, referenceDays = 14 }: { session: Session; referenceDays?: 7 | 14 }) {
   const flow = useProactiveFlow(session, referenceDays)
   const { state } = flow
+  const loop = useScheduleLoop({
+    journey: 'proactive', session, sessionId: state.sessionId,
+    items: state.plan?.items ?? [], status: state.plan?.status ?? {},
+    onReplace: flow.replaceItems, onStartPlan: flow.startPlan, onSafety: flow.safety, onProblem: flow.problem,
+  })
   const busy = ['looking', 'planning', 'starting'].includes(state.phase)
   const loading = state.phase === 'looking' || state.phase === 'planning' ? LOADING[state.phase] : null
   const end = useRef<HTMLDivElement>(null)
@@ -50,7 +58,7 @@ export function ProactiveView({ session, referenceDays = 14 }: { session: Sessio
         <p className="muted small">Reads how booked your next few days are, says which of your routines could slip, and asks what you think before suggesting anything.</p>
         {session.assistant.mode === 'model' && <p className="rx-model-note small" role="note">
           The reasoning and suggestions are written with an AI model ({session.assistant.model} by {session.assistant.provider}).
-          Looking ahead sends it Your usual and goals, and the times your calendar shows you as busy.
+          Looking ahead sends it Your usual and goals, the times your calendar shows you as busy, and your saved timing preferences.
           Your name, email and calendar event details are not included. If the model is unavailable, WellAhead uses its built-in rules instead.
         </p>}
         <label>Look ahead over
@@ -65,6 +73,7 @@ export function ProactiveView({ session, referenceDays = 14 }: { session: Sessio
         </button>
       </section>
 
+      <TimingPreferences session={session} />
       {session.mode === 'demo' && <details className="panel rx-testing">
         <summary>Testing options</summary>
         <label className="rx-check">
@@ -109,9 +118,8 @@ export function ProactiveView({ session, referenceDays = 14 }: { session: Sessio
             return <p key={step.id} className="rx-bubble"><span className="visually-hidden">Your view: </span>{step.text}</p>
           case 'plan':
             return state.plan && <PlanCard key={step.id} items={state.plan.items} status={state.plan.status}
-              problems={state.plan.problems} phase={planPhase(state.phase)} undecided={flow.undecided}
-              followUpAt={state.followUpAt} today={session.today} timezone={session.timezone}
-              onAccept={flow.accept} onReject={flow.reject} onReason={flow.revise} onStart={flow.startPlan}
+              phase={planPhase(state.phase)} started={state.started} session={session} loop={loop}
+              onAccept={flow.accept} onReject={flow.reject}
               heading="Your plan for the days ahead" step={3} startLabel="Start this plan" />
           case 'notice':
             return <article key={step.id} className={`panel rx-notice ${NOTICE_STYLES[step.notice]}`}

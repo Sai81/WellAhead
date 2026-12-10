@@ -11,13 +11,17 @@ from pydantic import ValidationError
 
 from . import (
     baselines,
+    checkin_routes,
+    demo_calendar,
     demo_data,
     fixtures,
     google_connection,
     health,
+    preference_routes,
     proactive_routes,
     reactive_routes,
     scenarios,
+    schedule_routes,
 )
 from .browser_session import BrowserSessionStore
 from .calendar import get_calendar_busy
@@ -258,7 +262,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if g.mode == "demo":
             if scenario not in {"busy", "empty", "denied"}:
                 return api_error("invalid_scenario", "Choose a known demo calendar scenario.", 400)
-            return fixtures.calendar_busy(window, today(), scenario=scenario)
+            return demo_calendar.get_busy(g.user_id, window, today(), scenario=scenario)
         if not g.user_id:
             return api_error(
                 "not_connected", "Connect Google to retrieve calendar availability.", 401
@@ -304,4 +308,7 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     app.register_blueprint(reactive_routes.blueprint)
     app.register_blueprint(proactive_routes.blueprint)
+    app.register_blueprint(schedule_routes.blueprint)
+    app.register_blueprint(checkin_routes.blueprint)
+    app.register_blueprint(preference_routes.blueprint)
     return app

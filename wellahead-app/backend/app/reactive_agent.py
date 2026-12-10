@@ -97,7 +97,9 @@ def second_prompt(context: dict[str, Any]) -> str:
         key: context[key]
         for key in ("today", "timezone", "comparisons", "flagged", "answers", "plan_window",
                     "upcoming_calendar", "free_gaps")
-    } | {"context_measures": context.get("context_measures", [])}
+    }
+    data["context_measures"] = context.get("context_measures", [])
+    data["preferences"] = context.get("preferences", [])
     return f"""You are WellAhead, a wellness assistant for university students.
 Make a small 3-day recovery plan that moves the flagged metrics back toward their baseline
 (the student's goal when "basis" is "goal", otherwise their usual).
@@ -106,10 +108,13 @@ Rules:
 - 2 to 4 items. Each is a small, specific action that takes at most 30 minutes.
 - Use the student's answers: address the reason they gave, not a generic fix.
 - Timed items must sit fully inside one of free_gaps. Gaps are candidates, not confirmed free
-  time, so keep timed items short. Items without a fixed time (e.g. a bedtime routine) set
-  start and end to null.
+  time, so keep timed items short. Give at least one suitable activity a time when a gap fits.
+  Set repeat to "once" for timed items. For flexible activities, set start and end to null.
 - Don't repeat an approach the student said didn't work. No medical advice, no targets that
   promise to restore a metric.
+- Follow the student's saved timing preferences: never place an item in a part of the day
+  they avoid, and use a part of the day they prefer when one is free (morning 8-11,
+  midday 11-14, afternoon 14-17, evening 17-20).
 
 Data (JSON):
 {json.dumps(data, indent=2)}

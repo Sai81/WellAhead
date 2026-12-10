@@ -279,10 +279,6 @@ function SuggestionCard({ result, session, decision, onDecide }: {
     <p className="fb-if-then">{s.if_then}</p>
     {s.backup && <p className="small">Backup plan: {s.backup}</p>}
     {FIT_NOTE[s.fit] && <p className="muted small">{FIT_NOTE[s.fit]}</p>}
-    {result.technique && <p className="fb-tag">
-      Based on: {result.technique.name} (BCT {result.technique.code})
-      {result.com_b && ` · Barrier type: ${result.com_b}`}
-    </p>}
     {decision
       ? <p className="small" role="status">{decision === 'kept' ? 'Kept for your next plan.' : 'Skipped.'}</p>
       : <div className="rx-start">

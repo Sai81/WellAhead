@@ -126,7 +126,7 @@ test('after starting a plan the student can check in on how it went', async ({ p
   const next = page.getByRole('article').filter({ hasText: 'For your next plan' })
   const lunch = next.getByLabel('Suggestion: 15-minute walk').filter({ hasText: 'When I finish lunch' })
   await expect(lunch).toContainText("When I finish lunch, I'll start my 15-minute walk.")
-  await expect(lunch).toContainText('Prompts/cues (BCT 7.1)')
+  await expect(lunch).not.toContainText('BCT')  // the technique stays behind the scenes
   const finish = next.getByRole('button', { name: 'Finish check-in' })
   await expect(finish).toBeDisabled()
   await lunch.getByRole('button', { name: 'Keep for next plan' }).click()

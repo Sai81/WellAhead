@@ -1,4 +1,5 @@
 import { formatDate, offsetDate } from '../api'
+import { MetricTrend } from './charts/MetricTrend'
 import { formatChange, formatValue } from './format'
 import type { Comparison } from './types'
 
@@ -33,6 +34,7 @@ export function ComparisonCard({ window, comparisons }: {
             <span> vs {item.basis} {formatValue(item, item.baseline)}{item.unit === 'steps' ? ' steps' : ''}</span>
           </p>
           <p className="muted small">{detail(item)}</p>
+          <MetricTrend item={item} name={LABELS[item.metric]} />
         </section>
       })}
     </div>

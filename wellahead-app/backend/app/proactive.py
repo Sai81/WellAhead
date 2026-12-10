@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from . import baselines
+from . import baselines, feedback_prefs
 from .contracts import DateRange, Metric
 from .db import transaction
 from .google_connection import database
@@ -393,7 +393,10 @@ def look_ahead(user: str, body: LookAheadInput, clock: Clock, agent: ProactiveAg
         "upcoming_calendar": upcoming,
         "day_load": load,
         "signals": load_signals(load),
-        "free_gaps": free_gaps(upcoming, clock.timezone, clock.now),
+        # Saved timing preferences: avoided times out, preferred times first.
+        "free_gaps": feedback_prefs.apply(
+            user, free_gaps(upcoming, clock.timezone, clock.now), clock.timezone),
+        "preferences": feedback_prefs.list_preferences(user),
         "feedback": [],
     }
     result["day_load"] = load
@@ -494,10 +497,9 @@ def revise(user: str, body: ReviseInput, agent: ProactiveAgent) -> dict:
     }
     items, _ = validate_plan([raw | {"id": current["id"], "revised": True}], blocked, start, end)
     if not items:
-        # Step (k) of the journey: this is where the schedule-feedback component takes over on the
-        # same screen. Everything it needs is already stored on the session: the item the student
-        # turned down, `upcoming_calendar`, `free_gaps` and the feedback they gave. Wiring it is a
-        # route that loads the session and calls it in place of this error.
+        # Step (k) of the journey now runs through the schedule feedback loop
+        # (schedule_feedback.py, /api/v1/feedback/schedule with "journey": "proactive"), which the
+        # plan card uses for "Doesn't fit". This route stays for direct API callers.
         raise ReactiveError("no_alternative", "No other time fits. Try a different reason.", 422)
     revised = items[0]
     plan["items"] = [revised if i["id"] == current["id"] else i for i in plan["items"]]

@@ -76,6 +76,10 @@ export type Action =
   | { type: 'feedback_done'; res: FeedbackResponse }
   | { type: 'item'; itemId: string; status: ItemStatus; problem?: string }
   | { type: 'item_revised'; item: PlanItem }
+  // From the schedule feedback loop (feedback/useScheduleLoop.ts).
+  | { type: 'replace_items'; items: PlanItem[]; status: ItemStatus }
+  | { type: 'safety'; message: string }
+  | { type: 'problem'; message: string }
   | { type: 'start' }
   | { type: 'started'; res: StartResponse }
   | { type: 'failed'; message: string; backTo: ProactivePhase }
@@ -180,6 +184,23 @@ export function reducer(state: ProactiveState, action: Action): ProactiveState {
         },
       }
     }
+    case 'replace_items': {
+      if (!state.plan) return state
+      const byOld = new Map(action.items.map(item => [item.replaces ?? item.id, item]))
+      const items = state.plan.items.map(item => byOld.get(item.id) ?? item)
+      const fresh = new Set(action.items.map(item => item.id))
+      return {
+        ...state,
+        plan: {
+          ...state.plan, items, problems: {},
+          status: Object.fromEntries(items.map(i => [i.id, fresh.has(i.id) ? action.status : state.plan!.status[i.id] ?? 'pending'])),
+        },
+      }
+    }
+    case 'safety':
+      return { ...state, phase: 'ended', timeline: [...state.timeline, notice('safety', action.message)] }
+    case 'problem':
+      return { ...state, timeline: [...state.timeline, notice('error', action.message)] }
     case 'start':
       return { ...state, phase: 'starting' }
     case 'started':
@@ -207,9 +228,10 @@ export function canSubmit(state: ProactiveState): boolean {
   })
 }
 
+/** Items not yet marked Looks good or Doesn't fit. */
 export function undecided(state: ProactiveState): number {
   if (!state.plan) return 0
-  return Object.values(state.plan.status).filter(s => s !== 'accepted' && s !== 'revised').length
+  return Object.values(state.plan.status).filter(s => s === 'pending').length
 }
 
 /** The reactive plan card expects its own phase names; only these three overlap. */

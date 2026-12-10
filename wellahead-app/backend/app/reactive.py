@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from . import baselines, demo_calendar, fixtures, health
+from . import baselines, demo_calendar, feedback_prefs, fixtures, health
 from .calendar import get_calendar_busy
 from .contracts import CalendarBusy, CalendarRange, DateRange, Metric, Mode
 from .db import transaction
@@ -454,10 +454,41 @@ def _build_plan(user: str, context: dict, clock: Clock, agent: ReactiveAgent) ->
     upcoming = busy_by_day(calendar, start, end, clock.timezone)
     context["plan_window"] = {"start_date": start.isoformat(), "end_date": end.isoformat()}
     context["upcoming_calendar"] = upcoming
-    context["free_gaps"] = free_gaps(upcoming, clock.timezone, clock.now)
+    # Saved timing preferences: avoided times out, preferred times first.
+    context["free_gaps"] = feedback_prefs.apply(
+        user, free_gaps(upcoming, clock.timezone, clock.now), clock.timezone)
+    context["preferences"] = feedback_prefs.list_preferences(user)
     items, dropped = validate_plan(agent.recovery_plan(context), upcoming, start, end)
     return {"window": context["plan_window"], "calendar": upcoming, "items": items,
             "dropped": dropped, "source": _source(context, "plan")}
+
+
+def _add_history(
+    user: str, comparisons: list[dict], reference: dict, clock: Clock, scenario: str
+) -> None:
+    """Give each comparison every day from the start of Your usual to yesterday, for charts.
+
+    `period` says which side of the comparison a day is on: "usual" (the reference window),
+    "recent" (the last n days) or "between" (in neither, when n is under 7). Missing stays null.
+    """
+    start = dt.date.fromisoformat(reference["start_date"])
+    usual_end = dt.date.fromisoformat(reference["end_date"])
+    recent_start = dt.date.fromisoformat(comparisons[0]["daily"][0]["date"])
+    days = read_health(
+        user, DateRange(start_date=start, end_date=clock.today), clock.today, clock.mode, scenario
+    )["days"]
+    for comparison in comparisons:
+        key = "steps" if comparison["metric"] == "steps" else "sleep_minutes"
+        comparison["history"] = [
+            {
+                "date": day["date"],
+                "value": day[key],
+                "period": "usual" if dt.date.fromisoformat(day["date"]) < usual_end
+                else "recent" if dt.date.fromisoformat(day["date"]) >= recent_start
+                else "between",
+            }
+            for day in days
+        ]
 
 
 def diagnose(user: str, body: DiagnoseInput, clock: Clock, agent: ReactiveAgent) -> dict:
@@ -469,6 +500,7 @@ def diagnose(user: str, body: DiagnoseInput, clock: Clock, agent: ReactiveAgent)
     snapshot = read_health(user, window, clock.today, clock.mode, body.health_scenario)
     refs = {item["metric"]: item for item in reference["metrics"]}
     comparisons = [compare_metric(m, snapshot["days"], refs[m], n) for m in ("steps", "sleep")]
+    _add_history(user, comparisons, reference, clock, body.health_scenario)
     result: dict[str, Any] = {
         "window": {"start_date": str(window.start_date), "end_date": str(window.end_date)},
         "reference": {"start_date": reference["start_date"], "end_date": reference["end_date"]},
@@ -503,7 +535,8 @@ def diagnose(user: str, body: DiagnoseInput, clock: Clock, agent: ReactiveAgent)
         "clarify": body.clarify,
         "calendar_scenario": body.calendar_scenario,
         "window": result["window"],
-        "comparisons": comparisons,
+        # The chart history stays out of the agent's context, so prompts are unchanged.
+        "comparisons": [{k: v for k, v in c.items() if k != "history"} for c in comparisons],
         "flagged": [c["metric"] for c in comparisons if c["flagged"]],
         "past_calendar": past,
         "busiest_days": _busiest(past),
@@ -593,6 +626,12 @@ def revise(user: str, body: ReviseInput, agent: ReactiveAgent) -> dict:
     return {"item": revised}
 
 
+def follow_up_time(plan: dict, tz: str) -> dt.datetime:
+    """When to ask how the plan went: 7pm on the plan's last day."""
+    end_date = dt.date.fromisoformat(plan["window"]["end_date"])
+    return dt.datetime.combine(end_date - dt.timedelta(days=1), dt.time(19), ZoneInfo(tz))
+
+
 def start(user: str, body: StartInput, clock: Clock) -> dict:
     stored = _load(user, body.session_id, expect="planned")
     context, plan = stored["context"], stored["plan"]
@@ -615,8 +654,7 @@ def activate_plan(
     start_date = dt.date.fromisoformat(plan["window"]["start_date"])
     end_date = dt.date.fromisoformat(plan["window"]["end_date"])
     window = CalendarRange(start_date=start_date, end_date=end_date, timezone=clock.timezone)
-    follow_up = dt.datetime.combine(end_date - dt.timedelta(days=1), dt.time(19),
-                                   ZoneInfo(clock.timezone))
+    follow_up = follow_up_time(plan, clock.timezone)
     result = {"status": "started", "follow_up_at": follow_up.isoformat()}
     busy = _intervals(fresh)
     with transaction(database(), write=True) as db:
@@ -633,8 +671,8 @@ def activate_plan(
             ):
                 raise ReactiveError(
                     "calendar_conflict",
-                    "Your calendar changed and a planned time is now busy. Run the check again "
-                    "to plan around your current availability.",
+                    "Your calendar changed and a planned time is now busy. Mark it “Doesn’t fit” "
+                    "to pick another time.",
                     409,
                 )
         changed = db.execute(

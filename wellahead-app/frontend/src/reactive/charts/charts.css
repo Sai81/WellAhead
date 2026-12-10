@@ -1,0 +1,77 @@
+/* Charts for the reactive check-in. Emphasis encoding: recent days in the accent green,
+   the Your usual period in gray, days in neither in a fainter gray.
+   Accent #2b7a5d clears 3:1 on white; the grays don't, so every chart has a numbers table. */
+
+.cx-chart { position: relative; width: 100%; min-width: 0; overflow-x: clip; overflow-y: visible; }
+.cx-chart svg { display: block; overflow: visible; }
+
+.cx-grid { stroke: #e6ece6; stroke-width: 1; }
+.cx-tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+.cx-bar { transition: opacity .12s; }
+.cx-accent { fill: #2b7a5d; }
+.cx-context { fill: #9aaba1; }
+.cx-faint { fill: #cfd8d1; }
+.cx-hot { opacity: .78; }
+.cx-missing { fill: var(--surface); stroke: #8a9a91; stroke-width: 1.5; }
+
+.cx-hit { fill: transparent; cursor: default; }
+.cx-hit:focus { outline: none; }
+.cx-hit:focus-visible { fill: rgba(43, 122, 93, .08); }
+
+.cx-ref { pointer-events: none; }
+.cx-ref line { stroke-width: 2; }
+.cx-ref text { font-size: 11px; font-weight: 650; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.cx-ref-ink line { stroke: var(--ink); }
+.cx-ref-ink text { fill: var(--ink); }
+.cx-ref-muted line { stroke: var(--muted); }
+.cx-ref-muted text { fill: var(--muted); }
+
+.cx-tip {
+  position: absolute; transform: translate(-50%, -100%); pointer-events: none; z-index: 2;
+  padding: .3rem .5rem; border-radius: .4rem; background: var(--ink); color: #fff;
+  font-size: .75rem; white-space: nowrap; box-shadow: 0 2px 8px rgba(23, 47, 41, .18);
+}
+
+.cx-legend { display: flex; flex-wrap: wrap; gap: .25rem .9rem; font-size: .75rem; color: var(--muted); }
+.cx-legend span { display: inline-flex; align-items: center; gap: .35rem; }
+.cx-swatch { width: .7rem; height: .7rem; border-radius: 2px; }
+.cx-bg-accent { background: #2b7a5d; }
+.cx-bg-context { background: #9aaba1; }
+.cx-bg-faint { background: #cfd8d1; }
+.cx-ring { width: .55rem; height: .55rem; border-radius: 50%; border: 1.5px solid #8a9a91; }
+
+.cx-numbers summary { font-size: .78rem; font-weight: 650; color: var(--muted); cursor: pointer; width: fit-content; }
+.cx-numbers table { margin-top: .4rem; border-collapse: collapse; font-size: .78rem; font-variant-numeric: tabular-nums; }
+.cx-numbers th, .cx-numbers td { padding: .2rem .7rem .2rem 0; text-align: left; border-bottom: 1px solid var(--border); }
+.cx-numbers thead th { color: var(--muted); font-weight: 650; }
+
+/* Per-metric trend inside "What changed" */
+.cx-trend { display: grid; gap: .35rem; margin-top: .35rem; }
+
+/* Ranked busiest days */
+.cx-ranked { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+.cx-ranked li { display: grid; grid-template-columns: 6.2rem minmax(0, 1fr) 3.6rem; align-items: center; gap: .5rem; font-size: .8rem; }
+.cx-ranked .cx-track { height: .7rem; }
+.cx-ranked .cx-fill { height: 100%; border-radius: 0 4px 4px 0; background: #2b7a5d; min-width: 2px; }
+.cx-ranked .cx-none { color: var(--muted); }
+.cx-ranked strong { font-variant-numeric: tabular-nums; text-align: right; }
+.cx-ranked .cx-top { font-weight: 700; }
+
+/* Booked-time meter */
+.cx-meter { display: grid; gap: .3rem; align-content: start; }
+.cx-meter-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; font-size: .82rem; }
+.cx-meter-head strong { font-size: 1.35rem; letter-spacing: -.02em; }
+.cx-meter-track { height: .7rem; border-radius: 4px; background: #e3eae4; overflow: hidden; }
+.cx-meter-fill { height: 100%; background: #2b7a5d; border-radius: 0 4px 4px 0; }
+
+.cx-section { display: grid; gap: .5rem; padding-top: .75rem; border-top: 1px solid var(--border); }
+.cx-section h3 { font-size: .9rem; }
+.cx-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.2rem; }
+@media (max-width: 640px) { .cx-two { grid-template-columns: 1fr; } }
+
+/* Busy hours vs steps vs sleep: aligned small multiples */
+.cx-multiples { display: grid; gap: .1rem; }
+.cx-row { display: grid; grid-template-columns: 5.2rem minmax(0, 1fr); align-items: center; gap: .4rem; }
+.cx-row-label { font-size: .75rem; color: var(--muted); line-height: 1.25; }
+.cx-row-label strong { display: block; color: var(--ink); font-size: .8rem; }

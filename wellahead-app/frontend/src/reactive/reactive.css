@@ -28,8 +28,8 @@
 
 /* What changed */
 .rx-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
-@media (max-width: 560px) { .rx-metrics { grid-template-columns: 1fr; } }
-.rx-metric { border: 1px solid var(--border); border-radius: .75rem; padding: .7rem .8rem; display: grid; gap: .2rem; }
+@media (max-width: 560px) { .rx-metrics { grid-template-columns: minmax(0, 1fr); } }
+.rx-metric { min-width: 0; border: 1px solid var(--border); border-radius: .75rem; padding: .7rem .8rem; display: grid; gap: .2rem; }
 .rx-flagged { background: #fff6e8; border-color: #efd2a3; }
 .rx-metric-top { display: flex; justify-content: space-between; font-size: .8rem; color: var(--muted); }
 .rx-flagged .rx-metric-top strong { color: #8a4b0f; }
@@ -177,3 +177,19 @@
   .topbar-inner { flex-wrap: wrap; padding-block: .5rem; }
   .view-nav { order: 3; flex-basis: 100%; margin-left: -.6rem; }
 }
+
+/* Schedule feedback loop */
+.rx-item-actions { display: flex; gap: .35rem; align-items: center; }
+.rx-new { font-size: .7rem; font-weight: 600; color: #2f6b3f; background: #e4f1e6; border-radius: 999px; padding: .1rem .45rem; margin-left: .4rem; vertical-align: middle; }
+.rx-infeasible { border-color: #e2b4a4; background: #fdf6f3; }
+.rx-mark { border: 1px solid #cfd8cc; background: #fff; color: inherit; border-radius: .5rem; padding: .45rem .8rem; font-weight: 600; cursor: pointer; }
+.rx-mark.rx-yes { background: #e4f1e6; border-color: #2f6b3f; color: #1f4d2c; }
+.rx-mark.rx-no { background: #fbe9e3; border-color: #c1664a; color: #7a2f19; }
+.rx-item-actions { display: flex; gap: .4rem; align-items: center; }
+.rx-asking-now { border-color: #c1664a; }
+.rx-item-questions { display: grid; gap: .6rem; margin-top: .6rem; padding: .7rem .8rem; background: #faf7f4; border-radius: .6rem; }
+.rx-item-questions .rx-question { margin: 0; padding: 0; border: 0; }
+.rx-item-questions legend { font-weight: 600; font-size: .9rem; margin-bottom: .35rem; padding: 0; }
+.rx-free-inline { margin-top: .45rem; width: 100%; max-width: 28rem; }
+.rx-addresses { margin: .15rem 0 0; color: #2f6b3f; font-weight: 600; }
+.rx-remember { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; margin: .6rem 0 0; padding: .55rem .75rem; background: #f2f5f0; border-radius: .6rem; font-size: .88rem; }

@@ -1,6 +1,7 @@
 import { useReducer } from 'react'
 import { write, type Session } from '../api'
 import { canSubmit, initialState, reducer, undecided, type Phase } from './reactiveState'
+import type { ItemStatus } from './reactiveState'
 import type { AnswerResponse, DiagnoseRequest, DiagnoseResponse, PlanItem, StartResponse } from './types'
 
 const message = (problem: unknown, fallback: string) => (problem instanceof Error ? problem.message : fallback)
@@ -44,18 +45,6 @@ export function useReactiveFlow(session: Session) {
     if (res) dispatch({ type: 'answer_done', res })
   }
 
-  async function revise(itemId: string, reasonId: string) {
-    if (!state.sessionId) return
-    dispatch({ type: 'item', itemId, status: 'revising' })
-    try {
-      const { item } = await write<{ item: PlanItem }>('/reactive/revise', 'POST', session,
-        { session_id: state.sessionId, item_id: itemId, reason_id: reasonId })
-      dispatch({ type: 'item_revised', item })
-    } catch (problem) {
-      dispatch({ type: 'item', itemId, status: 'asking', problem: message(problem, 'Couldn’t find another time.') })
-    }
-  }
-
   async function startPlan() {
     if (!state.sessionId || undecided(state) > 0) return
     dispatch({ type: 'start' })
@@ -71,10 +60,13 @@ export function useReactiveFlow(session: Session) {
     pick: (questionId: string, optionId: string) => dispatch({ type: 'pick', questionId, optionId }),
     setFreeText: (questionId: string, text: string) => dispatch({ type: 'free_text', questionId, text }),
     accept: (itemId: string) => dispatch({ type: 'item', itemId, status: 'accepted' }),
-    reject: (itemId: string) => dispatch({ type: 'item', itemId, status: 'asking' }),
+    // "Doesn't fit" hands the item to the schedule feedback loop (feedback/useScheduleLoop.ts).
+    reject: (itemId: string) => dispatch({ type: 'item', itemId, status: 'infeasible' }),
+    replaceItems: (items: PlanItem[], status: ItemStatus) => dispatch({ type: 'replace_items', items, status }),
+    safety: (text: string) => dispatch({ type: 'safety', message: text }),
+    problem: (text: string) => dispatch({ type: 'problem', message: text }),
     run,
     submitAnswers,
-    revise,
     startPlan,
   }
 }

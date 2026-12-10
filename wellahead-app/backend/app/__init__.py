@@ -11,12 +11,15 @@ from pydantic import ValidationError
 
 from . import (
     baselines,
+    checkin_routes,
     demo_calendar,
     fixtures,
     google_connection,
     health,
+    preference_routes,
     proactive_routes,
     reactive_routes,
+    schedule_routes,
 )
 from .browser_session import BrowserSessionStore
 from .calendar import get_calendar_busy
@@ -277,4 +280,7 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     app.register_blueprint(reactive_routes.blueprint)
     app.register_blueprint(proactive_routes.blueprint)
+    app.register_blueprint(schedule_routes.blueprint)
+    app.register_blueprint(checkin_routes.blueprint)
+    app.register_blueprint(preference_routes.blueprint)
     return app

@@ -58,7 +58,7 @@ export type HealthDays = {
  */
 export type BusyCategory = 'classes' | 'study' | 'exams' | 'work' | 'exercise' | 'life'
 
-export type BusyInterval = { start: string; end: string; category?: BusyCategory }
+export type BusyInterval = { start: string; end: string; category?: BusyCategory; title?: string; source?: 'wellahead' }
 
 export type CalendarBusy = {
   mode: Mode

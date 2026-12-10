@@ -737,4 +737,8 @@ def _with_minutes(title: str, minutes: int) -> str:
 def _replace_items(user: str, journey: str, session_id: str, plan: dict, new: list[dict]) -> None:
     replaced = {n.get("replaces", n["id"]): n for n in new}
     plan["items"] = [replaced.get(i["id"], i) for i in plan["items"]]
-    UPDATE[journey](user, session_id, plan=plan)
+    # A model call can take seconds: never rewrite a plan that was started (and booked) meanwhile.
+    try:
+        UPDATE[journey](user, session_id, expect="planned", plan=plan)
+    except reactive.ReactiveError as error:
+        raise LoopError(error.code, error.message, error.status) from error

@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from . import (
     baselines,
     checkin_routes,
+    demo_calendar,
     fixtures,
     google_connection,
     health,
@@ -233,7 +234,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if g.mode == "demo":
             if scenario not in {"busy", "empty", "denied"}:
                 return api_error("invalid_scenario", "Choose a known demo calendar scenario.", 400)
-            return fixtures.calendar_busy(window, today(), scenario=scenario)
+            return demo_calendar.get_busy(g.user_id, window, today(), scenario=scenario)
         if not g.user_id:
             return api_error(
                 "not_connected", "Connect Google to retrieve calendar availability.", 401

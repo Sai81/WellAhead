@@ -2,7 +2,7 @@ import { useReducer } from 'react'
 import { write, type Session } from '../api'
 import { canSubmit, initialState, reducer, undecided, type Phase } from './reactiveState'
 import type { ItemStatus } from './reactiveState'
-import type { AnswerResponse, DiagnoseRequest, DiagnoseResponse, PlanItem } from './types'
+import type { AnswerResponse, DiagnoseRequest, DiagnoseResponse, PlanItem, StartResponse } from './types'
 
 const message = (problem: unknown, fallback: string) => (problem instanceof Error ? problem.message : fallback)
 
@@ -48,8 +48,8 @@ export function useReactiveFlow(session: Session) {
   async function startPlan() {
     if (!state.sessionId || undecided(state) > 0) return
     dispatch({ type: 'start' })
-    const res = await call<{ follow_up_at: string }>('/start', { session_id: state.sessionId }, 'reviewing')
-    if (res) dispatch({ type: 'started', followUpAt: res.follow_up_at })
+    const res = await call<StartResponse>('/start', { session_id: state.sessionId }, 'reviewing')
+    if (res) dispatch({ type: 'started', res })
   }
 
   return {

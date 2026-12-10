@@ -1,5 +1,5 @@
 import type { ItemStatus, Phase } from '../reactive/reactiveState'
-import type { GroupedCalendar, PlanItem } from '../reactive/types'
+import type { GroupedCalendar, PlanItem, StartResponse } from '../reactive/types'
 import type {
   Anticipation,
   Baseline,
@@ -50,7 +50,7 @@ export type ProactiveState = {
   timeline: Step[]
   feedback: Record<string, Feedback>
   plan: { items: PlanItem[]; status: Record<string, ItemStatus>; problems: Record<string, string>; dropped: number } | null
-  followUpAt: string | null
+  started: StartResponse | null
 }
 
 export const N_MIN = 3
@@ -63,7 +63,7 @@ export const initialState: ProactiveState = {
   timeline: [],
   feedback: {},
   plan: null,
-  followUpAt: null,
+  started: null,
 }
 
 export type Action =
@@ -81,7 +81,7 @@ export type Action =
   | { type: 'safety'; message: string }
   | { type: 'problem'; message: string }
   | { type: 'start' }
-  | { type: 'started'; followUpAt: string }
+  | { type: 'started'; res: StartResponse }
   | { type: 'failed'; message: string; backTo: ProactivePhase }
 
 let counter = 0
@@ -204,7 +204,7 @@ export function reducer(state: ProactiveState, action: Action): ProactiveState {
     case 'start':
       return { ...state, phase: 'starting' }
     case 'started':
-      return { ...state, phase: 'started', followUpAt: action.followUpAt }
+      return { ...state, phase: 'started', started: action.res }
     case 'failed': {
       // If starting failed (e.g. the calendar changed), let the student review timed items again.
       const plan = state.plan && action.backTo === 'reviewing'

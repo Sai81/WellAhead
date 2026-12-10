@@ -110,6 +110,8 @@ export type DiagnoseResponse = Evidence & (
 
 export type AnswerResponse = { status: 'plan'; plan: Plan } | { status: 'safety'; message: string }
 
+export type StartResponse = { status: 'started'; follow_up_at: string; calendar_events_added?: number }
+
 export type DiagnoseRequest = {
   n_days: number
   clarify: boolean

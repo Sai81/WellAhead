@@ -4,7 +4,7 @@ import { itemWhen } from './format'
 import { RememberPreferences } from '../feedback/preferences'
 import type { ScheduleLoop } from '../feedback/useScheduleLoop'
 import type { ItemStatus, Phase } from './reactiveState'
-import type { Answer, DetectedPreference, PlanItem, ScheduleQuestion } from './types'
+import type { Answer, DetectedPreference, PlanItem, ScheduleQuestion, StartResponse } from './types'
 
 // COM-B component a new time addresses, in plain words.
 const ADDRESSES = {
@@ -19,12 +19,12 @@ const ADDRESSES = {
  * questions open right under the item → Find new times → the new time replaces the item in
  * place → mark again. When everything looks good, Continue starts the plan.
  */
-export function PlanCard({ items, status, phase: journeyPhase, followUpAt, session, loop, onAccept, onReject,
+export function PlanCard({ items, status, phase: journeyPhase, started, session, loop, onAccept, onReject,
   heading = 'Your 3-day plan', step = 4, startLabel = 'Start 3-day plan' }: {
   items: PlanItem[]
   status: Record<string, ItemStatus>
   phase: Phase
-  followUpAt: string | null
+  started: StartResponse | null
   session: Session
   loop: ScheduleLoop
   onAccept: (id: string) => void
@@ -39,9 +39,12 @@ export function PlanCard({ items, status, phase: journeyPhase, followUpAt, sessi
   const onPick = loop.pick, onFreeText = loop.setText, onSend = loop.send
   const onContinue = loop.continueReview, onPreferencesDone = loop.clearPreferences
   const { today, timezone } = session
-  const followUp = followUpAt && new Intl.DateTimeFormat(undefined, {
+  const followUp = started && new Intl.DateTimeFormat(undefined, {
     timeZone: timezone, weekday: 'long', hour: 'numeric', minute: '2-digit',
-  }).format(new Date(followUpAt))
+  }).format(new Date(started.follow_up_at))
+  const added = started?.calendar_events_added
+  const demo = session.mode === 'demo'
+  const timed = items.some(item => item.start)
   const reviewing = phase === 'reviewing'
   const answering = phase === 'round_answering' && round
   const busy = phase === 'starting' || phase === 'round_asking' || phase === 'round_working'
@@ -94,9 +97,15 @@ export function PlanCard({ items, status, phase: journeyPhase, followUpAt, sessi
               : infeasible > 0 ? 'Continue' : startLabel}
           </button>}
       <span className="muted small" role="status">{hint()}</span>
+      {demo && timed && !answering && <span className="muted small">Starting adds timed items to your demo calendar.</span>}
     </div>}
     {phase === 'started' && <p className="rx-started" role="status">
-      Plan started. I’ll check in {followUp ?? 'in a few days'} to ask how it went. Nothing is added to your Google Calendar.
+      Plan started. {added === undefined
+        ? 'Google Calendar access is read-only. '
+        : added > 0
+          ? `Added ${added} ${added === 1 ? 'event' : 'events'} to your demo calendar. `
+          : 'Your suggestions are flexible and stay in this plan. '}
+      Follow-up {followUp ?? 'in a few days'}.
     </p>}
   </article>
 

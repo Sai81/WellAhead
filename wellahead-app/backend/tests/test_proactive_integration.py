@@ -67,10 +67,16 @@ def test_a_loaded_week_is_anticipated_then_planned_inside_the_window(browser):
         f"{ROUTE}/start", headers=headers, json={"session_id": result["session_id"]}
     )
     assert started.json["status"] == "started"
+    assert started.json["calendar_events_added"] == len(timed)
     again = client.post(
         f"{ROUTE}/start", headers=headers, json={"session_id": result["session_id"]}
     )
     assert again.status_code == 409
+    after = look_ahead(client, headers).json["upcoming_calendar"]
+    added = [b for day in after["days"] for b in day["busy"] if b.get("source") == "wellahead"]
+    assert [(b["title"], datetime.fromisoformat(b["start"])) for b in added] == sorted(
+        [(i["title"], datetime.fromisoformat(i["start"])) for i in timed], key=lambda entry: entry[1]
+    )
 
 
 def test_the_forward_window_is_also_the_plan_window(browser):

@@ -108,7 +108,7 @@ export function ReactiveView({ session }: { session: Session }) {
             return <p key={step.id} className="rx-bubble"><span className="visually-hidden">Your answer: </span>{step.text}</p>
           case 'plan':
             return state.plan && <PlanCard key={step.id} items={state.plan.items} status={state.plan.status}
-              phase={state.phase} followUpAt={state.followUpAt} session={session} loop={loop}
+              phase={state.phase} started={state.started} session={session} loop={loop}
               onAccept={flow.accept} onReject={flow.reject} />
           case 'notice':
             return <article key={step.id} className={`panel rx-notice rx-${step.notice}`}

@@ -103,8 +103,8 @@ Rules:
 - 2 to 4 items. Each is a small, specific action that takes at most 30 minutes.
 - Use the student's answers: address the reason they gave, not a generic fix.
 - Timed items must sit fully inside one of free_gaps. Gaps are candidates, not confirmed free
-  time, so keep timed items short. Items without a fixed time (e.g. a bedtime routine) set
-  start and end to null.
+  time, so keep timed items short. Give at least one suitable activity a time when a gap fits.
+  Set repeat to "once" for timed items. For flexible activities, set start and end to null.
 - Don't repeat an approach the student said didn't work. No medical advice, no targets that
   promise to restore a metric.
 - Follow the student's saved timing preferences: never place an item in a part of the day

@@ -1,7 +1,7 @@
 import { useReducer } from 'react'
 import { write, type Session } from '../api'
 import type { ItemStatus } from '../reactive/reactiveState'
-import type { PlanItem } from '../reactive/types'
+import type { PlanItem, StartResponse } from '../reactive/types'
 import {
   canSubmit,
   initialState,
@@ -55,8 +55,8 @@ export function useProactiveFlow(session: Session) {
   async function startPlan() {
     if (!state.sessionId || undecided(state) > 0) return
     dispatch({ type: 'start' })
-    const res = await call<{ follow_up_at: string }>('/start', { session_id: state.sessionId }, 'reviewing')
-    if (res) dispatch({ type: 'started', followUpAt: res.follow_up_at })
+    const res = await call<StartResponse>('/start', { session_id: state.sessionId }, 'reviewing')
+    if (res) dispatch({ type: 'started', res })
   }
 
   return {

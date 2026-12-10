@@ -118,7 +118,7 @@ export function ProactiveView({ session }: { session: Session }) {
             return <p key={step.id} className="rx-bubble"><span className="visually-hidden">Your view: </span>{step.text}</p>
           case 'plan':
             return state.plan && <PlanCard key={step.id} items={state.plan.items} status={state.plan.status}
-              phase={planPhase(state.phase)} followUpAt={state.followUpAt} session={session} loop={loop}
+              phase={planPhase(state.phase)} started={state.started} session={session} loop={loop}
               onAccept={flow.accept} onReject={flow.reject}
               heading="Your plan for the days ahead" step={3} startLabel="Start this plan" />
           case 'notice':

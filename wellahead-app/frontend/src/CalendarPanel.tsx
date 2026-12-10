@@ -116,6 +116,13 @@ export function CalendarPanel({ session, onLoaded }: {
     chart.some(column => column.slices.some(slice => slice.id === category.id)))
   const uncategorised = chart.some(column => column.slices.some(slice => slice.id === UNCATEGORISED))
   const tip = hover ? chart[hover.column]?.slices.find(slice => slice.id === hover.slice) : undefined
+  const scheduled = calendar?.busy?.filter(block => block.source === 'wellahead') ?? []
+  const eventDate = new Intl.DateTimeFormat(undefined, {
+    timeZone: session.timezone, weekday: 'short', month: 'short', day: 'numeric',
+  })
+  const eventTime = new Intl.DateTimeFormat(undefined, {
+    timeZone: session.timezone, hour: 'numeric', minute: '2-digit',
+  })
 
   return <section className="panel calendar-panel" aria-labelledby="calendar-title">
     <div className="section-heading">
@@ -179,5 +186,16 @@ export function CalendarPanel({ session, onLoaded }: {
           : 'Your calendar returns busy times only, so blocks are not split by kind here.'}
       </p>
     </>}
+    {scheduled.length > 0 && <section aria-labelledby="scheduled-events">
+      <h3 id="scheduled-events">Scheduled by WellAhead</h3>
+      <ul>
+        {scheduled.map(event => {
+          const start = new Date(event.start)
+          return <li key={event.start}>
+            <strong>{event.title}</strong> · {eventDate.format(start)} · {eventTime.formatRange(start, new Date(event.end))}
+          </li>
+        })}
+      </ul>
+    </section>}
   </section>
 }

@@ -29,7 +29,7 @@ test('a demo scenario and the usual window carry through every screen', async ({
   await expect(sleep).toContainText(`vs usual ${dashboardSleep}`)
   await expect(page.getByRole('region', { name: 'Daily steps' })).toContainText('Steady')
 
-  // The new Fitbit measures, as context.
+  // The new Fitbit measures, each a routine of its own now.
   const asleep = page.getByRole('region', { name: 'Fell asleep' })
   await expect(asleep).toContainText('later')
   // A routine card, not a context measure: it reports the drop as a percentage, like the rest.
@@ -39,7 +39,11 @@ test('a demo scenario and the usual window carry through every screen', async ({
   const calendar = page.getByRole('article').filter({ hasText: 'Your calendar, same days' })
   await expect(calendar.getByText('Exams')).toBeVisible()
   await expect(calendar.getByLabel(/booked after 8 PM/).first()).toBeAttached()
-  await expect(page.getByText(/You fell asleep about .* later than usual/)).toBeVisible()
+  // The late bedtime used to be a footnote inside the sleep question, because bedtime was
+  // read-only context and could not ask for itself. It is a routine now, so it asks directly
+  // and names both the shift and the usual clock time.
+  await expect(page.getByText(/You went to sleep around .*, about .* later than your usual/))
+    .toBeVisible()
 
   // Switching scenario switches the whole app, Back on track included.
   await chooseScenario(page, 'Back-to-back week')

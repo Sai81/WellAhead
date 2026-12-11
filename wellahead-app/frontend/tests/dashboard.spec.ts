@@ -19,6 +19,6 @@ test('the dashboard shows routine trends and lets the user adjust the dashboard 
 
   await records.getByRole('group', { name: 'Days of history' }).getByRole('button', { name: '7d' }).click()
   const sevenDayRecords = page.getByRole('region', { name: 'Last 7 days' })
-  await expect(sevenDayRecords.getByRole('article', { name: 'Steps' })).toBeVisible()
-  await expect(sevenDayRecords.getByRole('article', { name: 'Sleep' })).toBeVisible()
+  await expect(sevenDayRecords.getByRole('article', { name: 'Daily steps', exact: true })).toBeVisible()
+  await expect(sevenDayRecords.getByRole('article', { name: 'Main sleep', exact: true })).toBeVisible()
 })

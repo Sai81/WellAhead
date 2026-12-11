@@ -204,7 +204,7 @@ def first_prompt(context: dict[str, Any]) -> str:
     return f"""You are WellAhead, a wellness assistant for university students.
 A student's recent wearable data changed compared with their baseline: the goal they set when a
 comparison's "basis" is "goal", otherwise their usual. Before suggesting anything, ask at most
-2 short follow-up questions that would change what you recommend.
+3 short follow-up questions that would change what you recommend.
 
 How to write each question:
 - Open with one neutral observation from the data (a number, or a busy day by weekday name).
@@ -214,10 +214,16 @@ How to write each question:
 - Consider that missing days may mean the watch wasn't worn, and that busy calendar time
   shows only that the student was booked, not what they were doing.
 - Ask only about flagged metrics. Never diagnose or mention stress levels.
-- context_measures (bedtime, wake time, Active Zone Minutes, resting heart rate) are
-  descriptive only. You may cite a later bedtime or earlier wake time as an observation.
-  Never mention heart rate or treat any of them as a health signal. Bedtime is minutes after
-  midnight of the evening before (1410 = 11:30 PM, 1510 = 1:10 AM); "change" is in minutes.
+- Every reading in "comparisons" is a routine the student can be asked about, bedtime, wake
+  time, Active Zone Minutes, workout minutes, calories and resting heart rate included. Pick
+  the flagged ones that moved furthest past their own threshold.
+- Bedtime and wake time are minutes after midnight of the evening before (1410 = 11:30 PM,
+  1510 = 1:10 AM), so read their "shift" (minutes, positive means later) and not "change",
+  which is a meaningless percentage for a clock time. Every other routine uses "change".
+- Resting heart rate is the one exception: report the reading and ask what was different about
+  the week, but never say what the number means. No illness, infection, fever, symptom or
+  condition, and no stress levels for any routine. Never diagnose.
+- context_measures is kept for compatibility and is always empty. Ignore it.
 
 Data (JSON; "daily" values of null mean no record, not zero):
 {json.dumps(data, indent=2)}
@@ -413,10 +419,9 @@ class RuleBasedAgent:
             if sleep["direction"] == "lower":
                 text = (f"You slept about {_duration(recent)} a night, {_duration(base - recent)} "
                         f"less than your {word} {_duration(base)}.")
-                bedtime = next((c for c in context.get("context_measures", [])
-                                if c["metric"] == "bedtime"), None)
-                if bedtime and bedtime["change"] is not None and bedtime["change"] >= 45:
-                    text += f" You fell asleep about {_duration(bedtime['change'])} later than usual."
+                # A late bedtime used to be appended here as a footnote, because bedtime was a
+                # read-only context measure and had no question of its own. It is a routine now,
+                # so it raises q_bedtime below and says it there instead of twice.
                 evenings = [_weekday(d) for d in context["evening_busy_days"][:2]]
                 if evenings:
                     text += f" Your calendar ran late on {_join(evenings)}."

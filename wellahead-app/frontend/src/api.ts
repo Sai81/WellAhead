@@ -35,7 +35,8 @@ export type Session = {
   timezone: string
   google_configured: boolean
   can_refresh: boolean
-  capabilities: Record<Metric | 'calendar', boolean>
+  /** heart_rate is optional: everything else works without it. */
+  capabilities: Record<'steps' | 'sleep' | 'heart_rate' | 'calendar', boolean>
   // 'model' means check-ins send data to the named language model; 'rules' means nothing leaves the app.
   assistant: { mode: 'model' | 'rules'; provider: string | null; model: string | null }
   /** Demo only: the disruption scenario this browser picked, or null for the default data. */

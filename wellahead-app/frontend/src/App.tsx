@@ -133,7 +133,9 @@ export function App() {
               <li>Steps <span>{permissions.steps ? 'Granted' : 'Missing'}</span></li>
               <li>Sleep <span>{permissions.sleep ? 'Granted' : 'Missing'}</span></li>
               <li>Calendar <span>{permissions.calendar ? 'Granted' : 'Missing'}</span></li>
+              <li>Heart rate <span>{permissions.heart_rate ? 'Granted' : 'Optional'}</span></li>
             </ul>
+            {!permissions.heart_rate && <p>Reconnect and allow heart rate to see your resting heart rate.</p>}
             {!session.can_refresh && <p>Reconnect to enable offline refresh.</p>}
             {session.google_configured && <button type="button" className="secondary" disabled={pending} onClick={connect}>Reconnect Google</button>}
           </div>

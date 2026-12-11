@@ -39,13 +39,9 @@ LABELS: dict[Metric, str] = {
     "workout_minutes": "Workout",
     "calories_out": "Calories burnt",
 }
-# Which metrics a real Google account can supply. The rest are demo-only: resting heart rate
-# needs a permission this app doesn't ask for, and neither workout minutes nor calories has a
-# reader in google_health.py. They still behave as full routines, but on a live account they
-# report "not fetched" rather than inventing a number.
-LIVE_METRICS: frozenset[Metric] = frozenset(
-    {"steps", "sleep", "bedtime", "wake_time", "active_zone_minutes"}
-)
+# Which metrics a real Google account can supply: all of them. Resting heart rate needs a
+# permission the student may leave unticked, and then has no values rather than invented ones.
+LIVE_METRICS: frozenset[Metric] = frozenset(METRICS)
 
 # Context measures were the earlier, read-only treatment of the four extra Fitbit readings.
 # They are full routines now, so nothing is computed down this path; the type stays because the
@@ -90,7 +86,7 @@ class HealthDays(DatedEvidence):
     days: list[HealthDay]
     streams: dict[Metric, HealthStream]
     # Present when the source has any context measures; a measure it lacks is simply absent.
-    context_streams: NotRequired[dict[ContextMetric, HealthStream]]
+    context_streams: NotRequired[dict[Metric, HealthStream]]
 
 
 # The categories the dashboard groups booked time into. Google's freeBusy endpoint returns no

@@ -31,7 +31,7 @@ Check-in questions and plans come from built-in rules by default, so the app, th
 1. Give the backend Anthropic credentials. Either sign in with `ant auth login` (on macOS, `brew install anthropics/tap/ant`), or create an API key in the Claude Console and set `ANTHROPIC_API_KEY` in `.env`. Both bill a Claude Console organization. Leave the key line commented out when you use the sign-in, because an empty key hides it.
 2. Set `WELLAHEAD_ASSISTANT=model` in `.env` and restart Flask. `WELLAHEAD_MODEL` chooses the model.
 
-A check-in then sends the model the daily step and sleep values, Your usual and goals, averages of the context measures (bedtime, wake time, Active Zone Minutes, resting heart rate) against their usual, busy times, saved timing preferences for each activity, and the student's answers. It does not send a name, email or user ID, and the Back on track page says so before a check-in runs. If the model is unreachable or its reply fails the checks in `reactive.py`, the built-in rules write that step instead, and the stored session records which of the two did. The model client is `backend/app/llm.py`. The tests use a fake model and never call a real one.
+A check-in then sends the model the daily step and sleep values, Your usual and goals, averages of the context measures (bedtime, wake time, Active Zone Minutes, resting heart rate, workouts, calories burnt) against their usual, busy times, saved timing preferences for each activity, and the student's answers. It does not send a name, email or user ID, and the Back on track page says so before a check-in runs. If the model is unreachable or its reply fails the checks in `reactive.py`, the built-in rules write that step instead, and the stored session records which of the two did. The model client is `backend/app/llm.py`. The tests use a fake model and never call a real one.
 
 ## Connect a Google tester account
 
@@ -43,7 +43,7 @@ A check-in then sends the model the daily step and sleep values, Your usual and 
    uv run --locked python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
    ```
 
-3. Restart Flask. Open the dashboard and select **Connect Google** using the account that owns the test records. On return, check the permissions the app displays. Select **Refresh health data** to request the last 21 completed dates. The table shows the imported values and whether each source has been fetched.
+3. Restart Flask. Open the dashboard and select **Connect Google** using the account that owns the test records. On return, check the permissions the app displays. Heart rate is optional: allow it to see resting heart rate; everything else works without it. Select **Refresh health data** to request the last 21 completed dates. The table shows the imported values and whether each source has been fetched.
 4. Open **Calendar availability** and check a known busy period in a past date range and an upcoming one. Compare the returned times with the account's primary calendar. Test an empty range as well.
 5. On a later visit after the access token expires, run both reads again to check that the app can refresh credentials. Make a note of which checks passed without recording tokens or private calendar and health data.
 

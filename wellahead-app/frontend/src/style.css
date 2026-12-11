@@ -348,6 +348,8 @@ tbody th { font-weight: 600; }
   white-space: normal;
 }
 .stack-tip .stack-tip-event { color: #fff; }
+/* A long title may wrap; the time range stays in one piece. */
+.stack-tip .stack-tip-time { white-space: nowrap; color: inherit; font-size: inherit; }
 
 @media (max-width: 860px) {
   .dashboard-body { grid-template-columns: 1fr; }

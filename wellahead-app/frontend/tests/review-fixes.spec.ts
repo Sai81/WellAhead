@@ -12,7 +12,10 @@ async function startedPlan(page: Page) {
   await plan.getByRole('button', { name: 'Start 3-day plan' }).click()
   await expect(plan.getByRole('status')).toContainText('Plan started')
   // Demo mode shows its check-in straight away, at the bottom.
-  return page.getByRole('article').filter({ hasText: 'How did the previous plan go?' })
+  const checkIn = page.getByRole('article').filter({ hasText: 'How did the previous plan go?' })
+  // Tests loop over the rows with .all(), which doesn't wait for them to appear.
+  await expect(checkIn.getByRole('listitem').first()).toBeVisible()
+  return checkIn
 }
 
 test('a check-in note about chest pain shows the safety message and no ideas', async ({ page }) => {

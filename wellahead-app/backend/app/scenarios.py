@@ -65,7 +65,7 @@ SCENARIOS: dict[str, Scenario] = {
         "Under the weather",
         "A cold: jogs cancelled, lots of rest.",
         "Steps are flagged (far down) and sleep runs long. Resting heart rate is a few beats "
-        "up, as context only. Answer “Felt unwell” to see the safety exit.",
+        "up, as context only. Answer “Feeling unwell” to see the safety exit.",
     ),
     "late_nights": Scenario(
         "Late nights out",
@@ -192,9 +192,13 @@ def day_blocks(scenario: str, day: dt.date, today: dt.date) -> list[tuple[float,
     age = (today - day).days
     disrupted = age in DISRUPTED_AGES or (scenario == "packed_week" and age in (0, -1, -2))
     drop = DROPS.get(scenario, set()) if disrupted else set()
-    blocks = [b for b in ROUTINE[day.weekday()] if b[2] not in drop]
-    blocks += list(EXTRA.get(scenario, {}).get(age, ()))
-    return sorted(blocks)
+    extra = EXTRA.get(scenario, {}).get(age, ())
+    # An extra block replaces any routine block it overlaps, so no hour is booked twice.
+    blocks = [
+        b for b in ROUTINE[day.weekday()]
+        if b[2] not in drop and not any(b[0] < end and start < b[1] for start, end, _ in extra)
+    ]
+    return sorted([*blocks, *extra])
 
 
 def _streams(days: list[dict], keys) -> dict:

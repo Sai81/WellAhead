@@ -174,7 +174,9 @@ class PlanItem(BaseModel):
     start: dt.datetime | None = None
     end: dt.datetime | None = None
     repeat: Literal["once", "daily"] = "once"
-    title: str = Field(min_length=1, max_length=90)
+    # The model is asked for 90. The slack keeps a title a few characters over from costing the
+    # student the whole suggestion.
+    title: str = Field(min_length=1, max_length=120)
     rationale: str = Field(min_length=1, max_length=200)
     evidence_refs: list[str] = Field(default_factory=list, max_length=8)
     revised: bool = False
@@ -631,7 +633,7 @@ def diagnose(user: str, body: DiagnoseInput, clock: Clock, agent: ReactiveAgent)
     if not any(c["flagged"] for c in comparisons):
         return result | {
             "status": "no_change",
-            "message": "Your sleep and steps are on track with your baselines. "
+            "message": "Your routines are on track with your baselines. "
                        "Nothing to change right now.",
         }
 

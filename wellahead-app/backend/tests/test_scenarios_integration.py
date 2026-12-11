@@ -39,6 +39,21 @@ def test_each_scenario_surfaces_its_own_disruption(demo, scenario, status, flagg
     assert {c["metric"] for c in result["comparisons"] if c["flagged"]} == flagged
 
 
+@pytest.mark.parametrize("scenario", scenarios.SCENARIOS)
+def test_no_hour_is_booked_twice(scenario):
+    # Any weekday can be the demo day, and each lines the disruption up with other classes.
+    for weekday in range(7):
+        today = date(2026, 12, 7) + timedelta(days=weekday)
+        blocks = sorted(
+            (offset * 24 + start, offset * 24 + end)
+            for offset in range(-7, 15)
+            for start, end, _ in scenarios.day_blocks(
+                scenario, today + timedelta(days=offset), today)
+        )
+        for (_, end), (start, _) in zip(blocks, blocks[1:], strict=False):
+            assert end <= start
+
+
 def test_scenarios_explain_themselves_in_the_calendar_and_context(demo):
     headers = csrf_headers(demo)
     choose(demo, headers, "exam_crunch")

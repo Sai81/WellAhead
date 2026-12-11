@@ -122,7 +122,7 @@ EXTRA_QUESTIONS: dict[str, dict[str, tuple[str, str, list[dict[str, str]]]]] = {
                    [{"id": "training", "label": "Training for something"}]),
     },
     # Phrased as an observation about the number, never as a symptom: WellAhead does not tell a
-    # student what a heart rate means. "Felt unwell" is in every option list below and exits to
+    # student what a heart rate means. "Feeling unwell" is in every option list below and exits to
     # the safety message, which is the only route this question should take toward health.
     "resting_hr": {
         "higher": ("Your resting heart rate averaged {recent}, above your {word} {base}.",
@@ -209,7 +209,7 @@ comparison's "basis" is "goal", otherwise their usual. Before suggesting anythin
 How to write each question:
 - Open with one neutral observation from the data (a number, or a busy day by weekday name).
 - Then ask one open, non-judgmental question about what got in the way. No "you should".
-- Offer 3-5 answer options covering the likely causes, including "Felt unwell" (id "unwell")
+- Offer 3-5 answer options covering the likely causes, including "Feeling unwell" (id "unwell")
   and "Something else" (id "other").
 - Consider that missing days may mean the watch wasn't worn, and that busy calendar time
   shows only that the student was booked, not what they were doing.
@@ -373,7 +373,9 @@ def slot(gap: dict[str, str], minutes: int = 15) -> tuple[dt.datetime, dt.dateti
 
 
 OTHER = {"id": "other", "label": "Something else"}
-UNWELL = {"id": "unwell", "label": "Felt unwell"}
+UNWELL = {"id": "unwell", "label": "Feeling unwell"}
+# Routines where a rise is a good sign, so there is nothing to recover from.
+MORE_IS_BETTER = {"steps", "sleep", "active_zone_minutes", "workout_minutes"}
 
 
 class RuleBasedAgent:
@@ -523,13 +525,40 @@ class RuleBasedAgent:
             })
 
         if not items:
-            items.append({
-                "id": "keep", "date": first_day, "repeat": "daily",
-                "title": "Keep what’s working this week",
-                "rationale": "Your change was upward, so there’s nothing to fix right now.",
-                "evidence_refs": [f"cmp_{m}" for m in by_metric],
-            })
+            items.append(self._without_steps_or_sleep(by_metric, first_day))
         return items
+
+    def _without_steps_or_sleep(self, by_metric: dict[str, Any], first_day: str):
+        """One item for a check-in where neither steps nor sleep went down."""
+        item = {"date": first_day, "repeat": "daily"}
+        lower = [m for m in ("active_zone_minutes", "workout_minutes")
+                 if m in by_metric and by_metric[m]["direction"] == "lower"]
+        if lower:
+            return item | {
+                "id": "active", "title": "15-minute brisk walk",
+                "rationale": "A small step back toward your usual, not all the way at once.",
+                "evidence_refs": [f"cmp_{m}" for m in lower],
+            }
+        if "bedtime" in by_metric and by_metric["bedtime"]["direction"] == "higher":
+            return item | {
+                "id": "bedtime", "title": "Go to bed 20 minutes earlier",
+                "rationale": "A small step back toward your usual bedtime, not all the way at "
+                             "once.",
+                "evidence_refs": ["cmp_bedtime"],
+            }
+        refs = [f"cmp_{m}" for m in by_metric]
+        # Only for routines where more is better. A higher resting heart rate, for one, is not.
+        if all(m in MORE_IS_BETTER and c["direction"] == "higher" for m, c in by_metric.items()):
+            return item | {
+                "id": "keep", "title": "Keep what’s working this week",
+                "rationale": "Your change was upward, so there’s nothing to fix right now.",
+                "evidence_refs": refs,
+            }
+        return item | {
+            "id": "keep", "title": "Keep to your usual routine, then check in again",
+            "rationale": "A few more days will show whether this change lasts.",
+            "evidence_refs": refs,
+        }
 
     def revise_item(self, context: dict[str, Any], item: dict[str, Any], reason_id: str):
         if not item.get("start"):

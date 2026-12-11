@@ -29,7 +29,11 @@ test('a loaded week is explained, questioned, then planned around', async ({ pag
   await anticipations.getByRole('group').nth(0).getByRole('button', { name: 'Something else' }).click()
   await expect(send).toBeDisabled() // "Something else" needs a few words
   await anticipations.getByLabel('Tell us a little more').fill('Lab runs over most weeks')
-  await anticipations.getByRole('group').nth(1).getByRole('button', { name: 'That could happen' }).click()
+  // Every routine at risk is raised, and the plan waits until each has been answered.
+  for (let index = 1; index < ANTICIPATED; index++) {
+    await anticipations.getByRole('group').nth(index)
+      .getByRole('button', { name: 'That could happen' }).click()
+  }
   await send.click()
 
   const plan = page.getByRole('article').filter({ hasText: 'Your plan for the days ahead' })

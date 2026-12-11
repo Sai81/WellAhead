@@ -32,7 +32,8 @@ test('a demo scenario and the usual window carry through every screen', async ({
   // The new Fitbit measures, as context.
   const asleep = page.getByRole('region', { name: 'Fell asleep' })
   await expect(asleep).toContainText('later')
-  await expect(page.getByRole('region', { name: 'Active Zone Minutes' })).toContainText('fewer')
+  // A routine card, not a context measure: it reports the drop as a percentage, like the rest.
+  await expect(page.getByRole('region', { name: 'Active Zone Minutes' })).toContainText('lower')
 
   // The calendar reads like the dashboard's: stacked by category, plus late nights.
   const calendar = page.getByRole('article').filter({ hasText: 'Your calendar, same days' })

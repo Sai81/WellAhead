@@ -78,7 +78,7 @@ export function LoadCard({ window, load, signals, calendar, baselines }: {
             {present.map(category => <li key={category.id}>
               <span className={`rx-cal-key cat-dot--${category.id}`} aria-hidden="true" />{category.name}
             </li>)}
-            {scheduled && <li><span className="rx-cal-key cat-dot--wellahead" aria-hidden="true" />Scheduled by WellAhead</li>}
+            {scheduled && <li><span className="rx-cal-key cat-dot--wellahead" aria-hidden="true" />Proposed by WellAhead</li>}
           </ul>}
 
           <div className="rx-cal-frame">
@@ -89,7 +89,7 @@ export function LoadCard({ window, load, signals, calendar, baselines }: {
               <strong>{named ?? 'Booked'}</strong>
               <span>{describe(hovered.block)}</span>
               {hovered.block.source === 'wellahead' && <span className="rx-cal-tip-cat">
-                <span className="rx-cal-key cat-dot--wellahead" aria-hidden="true" />Scheduled by WellAhead
+                <span className="rx-cal-key cat-dot--wellahead" aria-hidden="true" />Proposed by WellAhead
               </span>}
               {hovered.block.category && <span className="rx-cal-tip-cat">
                 <span className={`rx-cal-key cat-dot--${hovered.block.category}`} aria-hidden="true" />

@@ -71,7 +71,7 @@ function columns(busy: CalendarBusy['busy'], from: string, days: number, timeZon
   }
 
   const named = new Map(CATEGORIES.map(category => [category.id as string, category.name]))
-  named.set(WELLAHEAD, 'Scheduled by WellAhead')
+  named.set(WELLAHEAD, 'Proposed by WellAhead')
   return Array.from({ length: days }, (_, index) => {
     const date = offsetDate(from, index)
     const day = totals.get(date) ?? new Map<string, number>()
@@ -156,7 +156,7 @@ export function BusyStack({ busy, from, days, timeZone, label = 'day', showEveni
         <span className={`metric-dot cat-dot--${category.id}`} aria-hidden="true" />{category.name}
       </li>)}
       {uncategorised && <li><span className="metric-dot cat-dot--booked" aria-hidden="true" />Booked</li>}
-      {scheduled && <li><span className="metric-dot cat-dot--wellahead" aria-hidden="true" />Scheduled by WellAhead</li>}
+      {scheduled && <li><span className="metric-dot cat-dot--wellahead" aria-hidden="true" />Proposed by WellAhead</li>}
       <li><span className="metric-dot cat-dot--open" aria-hidden="true" />Open</li>
     </ul>
 

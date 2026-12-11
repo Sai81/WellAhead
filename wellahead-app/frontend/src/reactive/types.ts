@@ -45,7 +45,7 @@ export type ContextMeasure = {
  * endpoint returns times and nothing else, so on a real calendar both are absent and the
  * journey falls back to showing just the time.
  */
-export type BusyBlock = { start: string; end: string; category?: BusyCategory; title?: string }
+export type BusyBlock = { start: string; end: string; category?: BusyCategory; title?: string; source?: 'wellahead' }
 
 export type DayBusy = { date: string; busy: BusyBlock[]; busy_minutes: number }
 

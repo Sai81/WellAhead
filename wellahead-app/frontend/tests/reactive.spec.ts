@@ -78,6 +78,21 @@ test('a flagged drop leads to a question, then a reviewed plan the student can s
   await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Dashboard' }).click()
   const scheduled = page.getByRole('region', { name: 'Scheduled by WellAhead' })
   await expect(scheduled.getByRole('listitem')).toHaveCount(2)
+
+  // The chart marks them apart from the student's own events, tall enough to see and hover.
+  const chart = page.getByRole('region', { name: /^Open time/ })
+  await expect(chart.locator('.chart-legend')).toContainText('Scheduled by WellAhead')
+  const added = chart.locator('.stack-slice.cat-fill--wellahead').first()
+  expect((await added.boundingBox())!.height).toBeGreaterThanOrEqual(8)
+  await added.hover()
+  const title = await scheduled.getByRole('listitem').first().locator('strong').innerText()
+  await expect(chart.locator('.stack-tip')).toContainText(title)
+
+  // Look ahead draws its own strip, and marks them the same way.
+  await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Look ahead' }).click()
+  await page.getByRole('button', { name: 'Look ahead', exact: true }).click()
+  await expect(page.locator('.rx-cal-legend')).toContainText('Scheduled by WellAhead')
+  await expect(page.locator('.rx-cal-block.cat-fill--wellahead').first()).toBeVisible()
 })
 
 test('feeling unwell exits coaching instead of producing a plan', async ({ page }) => {

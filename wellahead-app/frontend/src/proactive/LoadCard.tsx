@@ -61,6 +61,7 @@ export function LoadCard({ window, load, signals, calendar, baselines }: {
   const present = CATEGORIES.filter(category =>
     (calendar.days ?? []).some(day => day.busy.some(block => block.category === category.id)))
   const named = hovered?.block.title
+  const scheduled = (calendar.days ?? []).some(day => day.busy.some(block => block.source === 'wellahead'))
 
   return <article className="panel rx-card" aria-labelledby="px-ahead">
     <div className="section-heading">
@@ -73,10 +74,11 @@ export function LoadCard({ window, load, signals, calendar, baselines }: {
     {load.length === 0
       ? <p className="warning small">Your calendar couldn’t be read, so there is nothing to look ahead over.</p>
       : <>
-          {present.length > 0 && <ul className="rx-cal-legend">
+          {(present.length > 0 || scheduled) && <ul className="rx-cal-legend">
             {present.map(category => <li key={category.id}>
               <span className={`rx-cal-key cat-dot--${category.id}`} aria-hidden="true" />{category.name}
             </li>)}
+            {scheduled && <li><span className="rx-cal-key cat-dot--wellahead" aria-hidden="true" />Scheduled by WellAhead</li>}
           </ul>}
 
           <div className="rx-cal-frame">
@@ -86,6 +88,9 @@ export function LoadCard({ window, load, signals, calendar, baselines }: {
               style={{ '--tip-x': `${((hovered.column + 0.5) / load.length) * 100}%` } as CSSProperties}>
               <strong>{named ?? 'Booked'}</strong>
               <span>{describe(hovered.block)}</span>
+              {hovered.block.source === 'wellahead' && <span className="rx-cal-tip-cat">
+                <span className="rx-cal-key cat-dot--wellahead" aria-hidden="true" />Scheduled by WellAhead
+              </span>}
               {hovered.block.category && <span className="rx-cal-tip-cat">
                 <span className={`rx-cal-key cat-dot--${hovered.block.category}`} aria-hidden="true" />
                 {CATEGORIES.find(category => category.id === hovered.block.category)?.name}
@@ -101,7 +106,8 @@ export function LoadCard({ window, load, signals, calendar, baselines }: {
                 // titles this would read "Booked …; Booked …" and tell a screen reader nothing
                 // the minutes above have not already said.
                 const described = entries.some(block => block.title)
-                  ? entries.map(block => `${block.title ?? 'Booked'} ${describe(block)}`).join('; ')
+                  ? entries.map(block => `${block.title ?? 'Booked'}${
+                      block.source === 'wellahead' ? ' (scheduled by WellAhead)' : ''} ${describe(block)}`).join('; ')
                   : ''
                 return <div key={day.date} className="rx-cal-day">
                   <div className="rx-cal-col" role="img"
@@ -113,8 +119,9 @@ export function LoadCard({ window, load, signals, calendar, baselines }: {
                       if (end <= start) return null
                       const on = hovered?.day === day.date && hovered.start === block.start
                       const dim = hovered && !on ? ' is-dim' : ''
+                      const kind = block.source === 'wellahead' ? 'wellahead' : block.category
                       return <span key={block.start}
-                        className={`rx-cal-block${block.category ? ` cat-fill--${block.category}` : ''}${on ? ' is-on' : ''}${dim}`}
+                        className={`rx-cal-block${kind ? ` cat-fill--${kind}` : ''}${on ? ' is-on' : ''}${dim}`}
                         style={{ top: `${(start - FIRST_HOUR) / span * 100}%`, height: `${(end - start) / span * 100}%` }}
                         onMouseEnter={() => setHovered({ day: day.date, start: block.start, block, column })}
                         onMouseLeave={() => setHovered(null)} />

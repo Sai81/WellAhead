@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { formatDate, offsetDate, type BusyCategory, type CalendarBusy } from './api'
 import { formatMinutes } from './charts'
 
@@ -21,8 +21,11 @@ const CATEGORIES: { id: BusyCategory; name: string }[] = [
   { id: 'life', name: 'Life & travel' },
 ]
 const UNCATEGORISED = 'booked'
+/** Activities a started plan added. They get their own slice so they can't pass for the student's. */
+const WELLAHEAD = 'wellahead'
 
-type Slice = { id: string; name: string; minutes: number }
+type Added = { title: string; start: string; end: string }
+type Slice = { id: string; name: string; minutes: number; added?: Added[] }
 type Column = { date: string; label: string; weekday: string; total: number; slices: Slice[] }
 
 /** An instant as the local calendar day and minutes past midnight in the session's timezone. */
@@ -43,10 +46,11 @@ function localParts(iso: string, timeZone: string) {
  */
 function columns(busy: CalendarBusy['busy'], from: string, days: number, timeZone: string): Column[] {
   const totals = new Map<string, Map<string, number>>()
+  const added = new Map<string, Added[]>()
   for (const block of busy ?? []) {
     const start = localParts(block.start, timeZone)
     const end = localParts(block.end, timeZone)
-    const category = block.category ?? UNCATEGORISED
+    const category = block.source === 'wellahead' ? WELLAHEAD : block.category ?? UNCATEGORISED
     for (let date = start.date, guard = 0; guard < 8; guard += 1) {
       const opens = date === start.date ? start.minutes : 0
       const closes = date === end.date ? end.minutes : 24 * 60
@@ -55,6 +59,11 @@ function columns(busy: CalendarBusy['busy'], from: string, days: number, timeZon
         const day = totals.get(date) ?? new Map<string, number>()
         day.set(category, (day.get(category) ?? 0) + overlap)
         totals.set(date, day)
+        // Only WellAhead's own titles are kept: it never shows what the student's events are called.
+        if (category === WELLAHEAD) {
+          added.set(date, [...(added.get(date) ?? []),
+            { title: block.title ?? 'Activity', start: block.start, end: block.end }])
+        }
       }
       if (date === end.date) break
       date = offsetDate(date, 1)
@@ -62,13 +71,17 @@ function columns(busy: CalendarBusy['busy'], from: string, days: number, timeZon
   }
 
   const named = new Map(CATEGORIES.map(category => [category.id as string, category.name]))
+  named.set(WELLAHEAD, 'Scheduled by WellAhead')
   return Array.from({ length: days }, (_, index) => {
     const date = offsetDate(from, index)
     const day = totals.get(date) ?? new Map<string, number>()
-    const order = [...CATEGORIES.map(category => category.id as string), UNCATEGORISED]
+    const order = [...CATEGORIES.map(category => category.id as string), UNCATEGORISED, WELLAHEAD]
     const slices = order
       .filter(id => day.get(id))
-      .map(id => ({ id, name: named.get(id) ?? 'Booked', minutes: day.get(id) as number }))
+      .map(id => ({
+        id, name: named.get(id) ?? 'Booked', minutes: day.get(id) as number,
+        added: id === WELLAHEAD ? added.get(date) : undefined,
+      }))
     return {
       date,
       label: formatDate(date, { day: 'numeric' }),
@@ -132,7 +145,9 @@ export function BusyStack({ busy, from, days, timeZone, label = 'day', showEveni
   const present = CATEGORIES.filter(category =>
     chart.some(column => column.slices.some(slice => slice.id === category.id)))
   const uncategorised = chart.some(column => column.slices.some(slice => slice.id === UNCATEGORISED))
+  const scheduled = chart.some(column => column.slices.some(slice => slice.id === WELLAHEAD))
   const tip = hover ? chart[hover.column]?.slices.find(slice => slice.id === hover.slice) : undefined
+  const clock = new Intl.DateTimeFormat(undefined, { timeZone, hour: 'numeric', minute: '2-digit' })
   const evening = showEvening ? eveningMinutes(busy, from, days, timeZone) : []
 
   return <>
@@ -141,15 +156,19 @@ export function BusyStack({ busy, from, days, timeZone, label = 'day', showEveni
         <span className={`metric-dot cat-dot--${category.id}`} aria-hidden="true" />{category.name}
       </li>)}
       {uncategorised && <li><span className="metric-dot cat-dot--booked" aria-hidden="true" />Booked</li>}
+      {scheduled && <li><span className="metric-dot cat-dot--wellahead" aria-hidden="true" />Scheduled by WellAhead</li>}
       <li><span className="metric-dot cat-dot--open" aria-hidden="true" />Open</li>
     </ul>
 
     <div className={evening.some(Boolean) ? 'stack-chart stack-chart--evening' : 'stack-chart'}>
       <div className="stack-axis" aria-hidden="true"><span>12h</span><span>6h</span><span>0</span></div>
       <div className="stack-columns">
-        {tip && hover && <div className="stack-tip" role="status"
-          style={{ left: `${((hover.column + 0.5) / days) * 100}%` }}>
+        {tip && hover && <div className={tip.added ? 'stack-tip stack-tip--added' : 'stack-tip'} role="status"
+          style={{ '--tip-x': `${((hover.column + 0.5) / days) * 100}%` } as CSSProperties}>
           <strong>{tip.name}</strong> · {formatMinutes(tip.minutes)}
+          {tip.added?.map(event => <span key={event.start} className="stack-tip-event">
+            {event.title} · {clock.formatRange(new Date(event.start), new Date(event.end))}
+          </span>)}
           <span>{chart[hover.column].weekday} · {formatMinutes(chart[hover.column].total)} booked</span>
         </div>}
         {chart.map((column, index) => <div key={column.date} className="stack-column">
@@ -181,8 +200,9 @@ export function BusyStack({ busy, from, days, timeZone, label = 'day', showEveni
     </p>}
     <p className="muted small">
       {present.length
-        ? 'Hover a block for its time. WellAhead sees that time is booked, never what it is called.'
+        ? `Hover a block for its time. WellAhead sees that time is booked, never what ${scheduled ? 'your other events are' : 'it is'} called.`
         : 'Your calendar returns busy times only, so blocks are not split by kind here.'}
+      {scheduled && ' Striped blocks are activities WellAhead added; hover one for its name.'}
     </p>
   </>
 }

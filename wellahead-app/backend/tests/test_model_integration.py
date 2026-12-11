@@ -67,7 +67,14 @@ def browser_with(tmp_path, clock):
 
 def check_in(client, headers, option="desk"):
     asked = client.post(f"{ROUTE}/diagnose", headers=headers, json={"n_days": 7}).json
-    answers = [{"question_id": q["id"], "option_id": option} for q in asked["questions"]]
+    # Each routine offers its own options, so `option` applies where it is offered and the
+    # question's own first option stands in everywhere else.
+    answers = [
+        {"question_id": q["id"],
+         "option_id": option if option in {o["id"] for o in q["options"]}
+         else q["options"][0]["id"]}
+        for q in asked["questions"]
+    ]
     planned = client.post(f"{ROUTE}/answer", headers=headers,
                           json={"session_id": asked["session_id"], "answers": answers}).json
     return asked, planned["plan"]
@@ -110,9 +117,13 @@ def test_only_the_stated_data_reaches_the_model(browser_with):
     first, second = (data_in(prompt) for prompt in model.prompts)
     # The privacy notice in the app lists exactly this. Change them together.
     assert set(first) == {"today", "timezone", "n_days", "window", "comparisons", "flagged",
-                          "past_calendar", "busiest_days", "evening_busy_days"}
+                          "past_calendar", "busiest_days", "evening_busy_days",
+                          "context_measures"}
     assert set(second) == {"today", "timezone", "comparisons", "flagged", "answers",
-                           "plan_window", "upcoming_calendar", "free_gaps", "preferences"}
+                           "plan_window", "upcoming_calendar", "free_gaps",
+                           "context_measures", "preferences"}
+    # Context measures go as averages, never day by day.
+    assert all("history" not in m and "daily" not in m for m in first["context_measures"])
     assert not any(user_id in prompt for prompt in model.prompts)
 
 

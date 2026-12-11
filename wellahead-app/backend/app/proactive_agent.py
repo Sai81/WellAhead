@@ -225,6 +225,19 @@ class RuleBasedProactiveAgent:
     read the same way each run and the evaluation has a stable comparison arm.
     """
 
+    # Which calendar signal threatens which routine, and the clause that says so. Steps and
+    # sleep keep their own hand-written reasoning below; these six share the shape.
+    EXTRA_SIGNALS: dict[str, tuple[str, str]] = {
+        "active_zone_minutes": ("squeezed", "leaving little room for anything harder than a walk"),
+        "workout_minutes": ("squeezed", "which is not much room for a session"),
+        "calories_out": ("squeezed", "so most of the day is spent sitting"),
+        "bedtime": ("late", "which is late enough to push bedtime back"),
+        "wake_time": ("early", "which means starting the day early"),
+        # Only when a day runs late and starts early: that is what makes for a short night, and
+        # a short night is the one calendar-shaped thing that moves a resting heart rate.
+        "resting_hr": ("short_night", "which leaves a short night in between"),
+    }
+
     def anticipations(self, context: dict[str, Any]) -> list[dict[str, Any]]:
         signals, load = context["signals"], {d["date"]: d for d in context["day_load"]}
         usable = set(context["usable_metrics"])
@@ -273,6 +286,29 @@ class RuleBasedProactiveAgent:
                     "reasoning": reasoning,
                     "evidence_refs": ["base_sleep", *(f"load_{d}" for d in days)],
                 })
+
+        squeezed = [d for d in signals["squeezed_days"] if d in signals["heavy_days"]]
+        families = {
+            "squeezed": squeezed or signals["busier_than_average_days"][:2],
+            "late": signals["late_days"][:2],
+            "early": signals["early_days"][:2],
+            "short_night": [d for d in signals["late_days"] if d in signals["early_days"]][:2],
+        }
+        for metric, (family, clause) in self.EXTRA_SIGNALS.items():
+            days = families[family]
+            if metric not in usable or not days:
+                continue
+            worst = max(days, key=lambda d: load[d]["busy_minutes"])
+            names = _join([_weekday(d) for d in days])
+            verb = "is" if len(days) == 1 else "are"
+            found.append({
+                "id": f"ant_{metric}", "metric": metric, "dates": days,
+                "reasoning": (
+                    f"{names} {verb} booked for {_hours(load[worst]['busy_minutes'])}"
+                    f"{' at the busiest' if len(days) > 1 else ''}, {clause}."
+                ),
+                "evidence_refs": [f"base_{metric}", *(f"load_{d}" for d in days)],
+            })
         return found
 
     def mitigation_plan(self, context: dict[str, Any]) -> list[dict[str, Any]]:

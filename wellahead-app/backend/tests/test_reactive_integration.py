@@ -4,6 +4,7 @@ import pytest
 from conftest import csrf_headers
 
 from app import create_app, reactive
+from app.contracts import METRICS
 from app.reactive_agent import RuleBasedAgent
 
 ROUTE = "/api/v1/reactive"
@@ -18,6 +19,21 @@ def diagnose(client, headers, **body):
     return client.post(f"{ROUTE}/diagnose", headers=headers, json={"n_days": 7, **body})
 
 
+def answers_for(result, option_id=None, **extra):
+    """One answer per question the check-in asked.
+
+    Every routine can flag now, so a check-in asks up to MAX_QUESTIONS questions and the answer
+    route requires one answer each. Naming q_steps alone would break whenever the fixtures move.
+    Where `option_id` isn't offered by a question, that question takes its own first option.
+    """
+    answers = []
+    for question in result["questions"]:
+        offered = {option["id"] for option in question["options"]}
+        chosen = option_id if option_id in offered else question["options"][0]["id"]
+        answers.append({"question_id": question["id"], "option_id": chosen, **extra})
+    return answers
+
+
 def overlaps(item, busy):
     start, end = datetime.fromisoformat(item["start"]), datetime.fromisoformat(item["end"])
     return any(
@@ -30,18 +46,20 @@ def test_flagged_steps_lead_to_questions_then_a_plan_that_avoids_busy_times(brow
     client, headers = browser
     result = diagnose(client, headers).json
     assert result["status"] == "questions"
-    steps, sleep = result["comparisons"]
+    by_metric = {c["metric"]: c for c in result["comparisons"]}
+    assert set(by_metric) == set(METRICS)  # every routine is compared, flagged or not
+    steps = by_metric["steps"]
     assert steps["flagged"] and steps["direction"] == "lower" and steps["usable_days"] == 6
     assert None in [day["value"] for day in steps["daily"]]  # a missing day stays missing
-    assert not sleep["flagged"]
-    assert [q["id"] for q in result["questions"]] == ["q_steps"]
+    assert not by_metric["sleep"]["flagged"]
+    assert result["questions"][0]["id"] == "q_steps"  # the biggest move leads
     assert {"unwell", "other"} <= {o["id"] for o in result["questions"][0]["options"]}
 
     planned = client.post(
         f"{ROUTE}/answer",
         headers=headers,
         json={"session_id": result["session_id"],
-              "answers": [{"question_id": "q_steps", "option_id": "desk"}]},
+              "answers": answers_for(result, "desk")},
     ).json
     assert planned["status"] == "plan"
     plan = planned["plan"]
@@ -72,13 +90,14 @@ def test_flagged_steps_lead_to_questions_then_a_plan_that_avoids_busy_times(brow
 
 def test_sessions_belong_to_one_browser(browser):
     client, headers = browser
-    session_id = diagnose(client, headers).json["session_id"]
+    result = diagnose(client, headers).json
+    session_id = result["session_id"]
     other = client.application.test_client()
     reply = other.post(
         f"{ROUTE}/answer",
         headers=csrf_headers(other),
         json={"session_id": session_id,
-              "answers": [{"question_id": "q_steps", "option_id": "desk"}]},
+              "answers": answers_for(result, "desk")},
     )
     assert reply.status_code == 404
 
@@ -90,7 +109,8 @@ def test_sparse_history_and_bad_input_are_refused_without_a_session(browser):
     assert diagnose(client, headers, n_days=8).status_code == 400
     assert client.post(f"{ROUTE}/diagnose", json={"n_days": 7}).status_code == 403  # no CSRF
 
-    session_id = diagnose(client, headers).json["session_id"]
+    result = diagnose(client, headers).json
+    session_id = result["session_id"]
     for answers in (
         [{"question_id": "q_steps", "option_id": "made_up"}],
         [{"question_id": "q_steps", "option_id": "other"}],  # needs a few words
@@ -111,11 +131,12 @@ def test_sparse_history_and_bad_input_are_refused_without_a_session(browser):
 )
 def test_health_concerns_exit_routine_coaching(browser, answer, expected):
     client, headers = browser
-    session_id = diagnose(client, headers).json["session_id"]
+    result = diagnose(client, headers).json
+    session_id = result["session_id"]
     reply = client.post(
         f"{ROUTE}/answer",
         headers=headers,
-        json={"session_id": session_id, "answers": [{"question_id": "q_steps", **answer}]},
+        json={"session_id": session_id, "answers": answers_for(result, **answer)},
     ).json
     assert reply == {"status": "safety", "message": expected}
 
@@ -134,12 +155,13 @@ def test_unknown_calendar_still_plans_without_fixed_times(browser):
 
 def test_watch_off_defers_activity_suggestions(browser):
     client, headers = browser
-    session_id = diagnose(client, headers).json["session_id"]
+    result = diagnose(client, headers).json
+    session_id = result["session_id"]
     plan = client.post(
         f"{ROUTE}/answer",
         headers=headers,
         json={"session_id": session_id,
-              "answers": [{"question_id": "q_steps", "option_id": "watch_off"}]},
+              "answers": answers_for(result, "watch_off")},
     ).json["plan"]
     # Incomplete records can't support an activity plan, so only the wear reminder is offered.
     assert [item["id"] for item in plan["items"]] == ["watch"]
@@ -165,8 +187,12 @@ def test_stable_routine_reports_no_change(tmp_path, clock, monkeypatch):
 
     def steady(user, window, today, mode, scenario):
         snapshot = real(user, window, today, mode, scenario)
+        # Every routine held flat, not just the two: any one of them drifting is a change.
+        steady_day = {"steps": 6900, "sleep_minutes": 450, "bedtime": 1410, "wake_time": 440,
+                      "active_zone_minutes": 25, "resting_hr": 58,
+                      "workout_minutes": 30, "calories_out": 1980}
         for day in snapshot["days"]:
-            day["steps"], day["sleep_minutes"] = 6900, 450
+            day.update(steady_day)
         return snapshot
 
     monkeypatch.setattr(reactive, "read_health", steady)
@@ -199,11 +225,14 @@ def test_agent_output_is_validated_before_it_reaches_the_student(tmp_path, clock
                          "TESTING": True, "REACTIVE_AGENT": SloppyAgent()}).test_client()
     headers = csrf_headers(client)
     result = diagnose(client, headers).json
-    assert [q["id"] for q in result["questions"]] == ["q_steps"]  # bad and duplicate dropped
+    # The bad and duplicate questions the agent wrote are dropped; what's left is written by
+    # the rules, one per flagged routine.
+    assert result["questions"][0]["id"] == "q_steps"
+    assert all(q["id"].startswith("q_") for q in result["questions"])
     plan = client.post(
         f"{ROUTE}/answer", headers=headers,
         json={"session_id": result["session_id"],
-              "answers": [{"question_id": "q_steps", "option_id": "desk"}]},
+              "answers": answers_for(result, "desk")},
     ).json["plan"]
     assert plan["dropped"] == 3
     assert {"clash", "late"}.isdisjoint(i["id"] for i in plan["items"])

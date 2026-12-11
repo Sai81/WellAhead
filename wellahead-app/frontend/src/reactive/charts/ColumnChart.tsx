@@ -108,6 +108,7 @@ export function NumbersTable({ caption, headers, rows }: {
 }) {
   return <details className="cx-numbers">
     <summary>Show the numbers</summary>
+    <div>
     <table>
       <caption className="visually-hidden">{caption}</caption>
       <thead><tr>{headers.map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
@@ -115,5 +116,6 @@ export function NumbersTable({ caption, headers, rows }: {
         ? <th key={j} scope="row">{cell}</th>
         : <td key={j}>{cell}</td>)}</tr>)}</tbody>
     </table>
+    </div>
   </details>
 }

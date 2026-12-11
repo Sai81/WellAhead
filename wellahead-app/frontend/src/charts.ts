@@ -1,3 +1,5 @@
+import { formatReading } from './metrics'
+import type { Unit } from './api'
 /**
  * Chart maths shared by the dashboard panels.
  *
@@ -27,12 +29,18 @@ export type Bounds = { lo: number; hi: number }
  * Bounds that leave the line clear of the frame edges, always including `usual` so the
  * reference line never falls outside the plot.
  */
-export function bounds(values: (number | null)[], usual: number | null): Bounds {
+export function bounds(values: (number | null)[], usual: number | null, minSpan = 0): Bounds {
   const known = values.filter((value): value is number => value !== null)
   if (!known.length) return { lo: 0, hi: 1 }
   const seen = usual === null ? known : [...known, usual]
-  const low = Math.min(...seen)
-  const high = Math.max(...seen)
+  let low = Math.min(...seen)
+  let high = Math.max(...seen)
+  // A floor on the range, so a one-beat wobble doesn't fill the chart like a big swing.
+  if (high - low < minSpan) {
+    const middle = (high + low) / 2
+    low = middle - minSpan / 2
+    high = middle + minSpan / 2
+  }
   if (high === low) return { lo: low - 1, hi: high + 1 }
   const padding = (high - low) * 0.18
   return { lo: low - padding, hi: high + padding }
@@ -42,8 +50,9 @@ export function series(
   values: (number | null)[],
   usual: number | null,
   size: { width: number; height: number; pad: number },
+  minSpan = 0,
 ): Series {
-  const { lo, hi } = bounds(values, usual)
+  const { lo, hi } = bounds(values, usual, minSpan)
   const span = hi - lo || 1
   const step = values.length > 1 ? (size.width - size.pad * 2) / (values.length - 1) : 0
   const place = (value: number, index: number): Point => ({
@@ -88,5 +97,4 @@ export function formatMinutes(minutes: number): string {
   return hours ? `${hours}h ${String(rest).padStart(2, '0')}m` : `${rest}m`
 }
 
-export const formatMetric = (value: number, unit: 'steps' | 'minutes') =>
-  unit === 'minutes' ? formatMinutes(value) : Math.round(value).toLocaleString()
+export const formatMetric = (value: number, unit: Unit) => formatReading(value, unit)

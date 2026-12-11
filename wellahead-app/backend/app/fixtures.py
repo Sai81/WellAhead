@@ -1,8 +1,13 @@
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from . import demo_data
+from flask import g, has_app_context
+
+from . import demo_data, scenarios
 from .contracts import (
+    CONTEXT_METRICS,
+    FIELDS,
+    METRICS,
     UNITS,
     BusyInterval,
     CalendarBusy,
@@ -17,7 +22,18 @@ from .contracts import (
 EDGE_CASES = {"sparse", "empty", "denied"}
 
 
+def chosen_scenario() -> str | None:
+    """The disruption scenario this browser picked (see scenarios.py), if any."""
+    if not has_app_context():
+        return None
+    chosen = g.get("demo_scenario")
+    return chosen if chosen in scenarios.SCENARIOS else None
+
+
 def health_days(window: DateRange, today: date, *, scenario: str = "routine") -> HealthDays:
+    story = chosen_scenario() if scenario not in EDGE_CASES else None
+    if story:
+        return scenarios.health_days(story, window, today)
     data = demo_data.bundle() if scenario not in EDGE_CASES else None
     if data:
         return demo_data.health_days(data, window)
@@ -29,7 +45,18 @@ def health_days(window: DateRange, today: date, *, scenario: str = "routine") ->
         sleep = 385 if age == 2 else 440 + (age % 5) * 5
         if scenario == "sparse" and age not in {2, 12}:
             steps = sleep = None
-        days.append({"date": day.isoformat(), "steps": steps, "sleep_minutes": sleep})
+        bedtime = None if sleep is None else 1410 + (age % 4) * 10
+        days.append({
+            "date": day.isoformat(), "steps": steps, "sleep_minutes": sleep,
+            "bedtime": bedtime,
+            "wake_time": None if bedtime is None else bedtime + sleep + 20 - 1440,
+            "active_zone_minutes": None if steps is None else steps // 250,
+            "resting_hr": None if sleep is None else 58 + age % 2,
+            # Held steady on purpose: these synthetic days exist so tests can move one routine
+            # at a time, and an every-third-day workout would make a flat week look disrupted.
+            "workout_minutes": None if steps is None else 30,
+            "calories_out": None if steps is None else 1600 + steps // 18,
+        })
     return {
         "mode": "demo",
         "start_date": window.start_date.isoformat(),
@@ -37,18 +64,22 @@ def health_days(window: DateRange, today: date, *, scenario: str = "routine") ->
         "units": UNITS,
         "days": days,
         "streams": {
-            "steps": {
+            metric: {
                 "status": "ready",
-                "usable_days": sum(d["steps"] is not None for d in days),
+                "usable_days": sum(d.get(FIELDS[metric]) is not None for d in days),
                 "last_success_at": None,
                 "error_code": None,
-            },
-            "sleep": {
+            }
+            for metric in METRICS
+        },
+        "context_streams": {
+            metric: {
                 "status": "ready",
-                "usable_days": sum(d["sleep_minutes"] is not None for d in days),
+                "usable_days": sum(d[metric] is not None for d in days),
                 "last_success_at": None,
                 "error_code": None,
-            },
+            }
+            for metric in CONTEXT_METRICS
         },
     }
 
@@ -74,6 +105,9 @@ FORWARD_SCENARIOS = ("week_ahead", "busy", "empty", "denied")
 
 
 def calendar_busy(window: CalendarRange, today: date, *, scenario: str = "busy") -> CalendarBusy:
+    story = chosen_scenario() if scenario not in EDGE_CASES else None
+    if story:
+        return scenarios.calendar_busy(story, window, today)
     data = demo_data.bundle() if scenario not in EDGE_CASES else None
     if data:
         return demo_data.calendar_busy(data, window)

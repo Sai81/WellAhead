@@ -35,8 +35,8 @@ const LOADING = {
   planning: 'Looking for room to fit something in…',
 }
 
-export function ProactiveView({ session }: { session: Session }) {
-  const flow = useProactiveFlow(session)
+export function ProactiveView({ session, referenceDays = 14 }: { session: Session; referenceDays?: 7 | 14 }) {
+  const flow = useProactiveFlow(session, referenceDays)
   const { state } = flow
   const loop = useScheduleLoop({
     journey: 'proactive', session, sessionId: state.sessionId,

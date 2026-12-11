@@ -1,51 +1,51 @@
-date,weekday,steps,sleep_minutes,resting_hr,calories_out,note
-2026-10-22,Thu,9300,450,57,2040,run-up: steady routine
-2026-10-23,Fri,10700,440,57,2100,run-up: steady routine
-2026-10-24,Sat,7900,475,57,1980,run-up: steady routine
-2026-10-25,Sun,6400,465,57,1920,run-up: steady routine
-2026-10-26,Mon,10600,430,58,2095,run-up: steady routine
-2026-10-27,Tue,8900,445,57,2025,run-up: steady routine
-2026-10-28,Wed,11100,435,57,2115,run-up: steady routine
-2026-10-29,Thu,9200,440,57,2035,run-up: steady routine
-2026-10-30,Fri,10800,425,58,2105,run-up: steady routine
-2026-10-31,Sat,7900,485,57,1980,run-up: steady routine
-2026-11-01,Sun,5900,465,57,1900,run-up: steady routine
-2026-11-02,Mon,,,,,run-up: steady routine
-2026-11-03,Tue,9000,455,57,2030,run-up: steady routine
-2026-11-04,Wed,10100,445,57,2075,run-up: steady routine
-2026-11-05,Thu,9400,455,57,2045,run-up: steady routine
-2026-11-06,Fri,10500,440,57,2090,run-up: steady routine
-2026-11-07,Sat,8000,485,57,1985,run-up: steady routine
-2026-11-08,Sun,6300,470,57,1915,run-up: steady routine
-2026-11-09,Mon,10200,440,57,2080,run-up: steady routine
-2026-11-10,Tue,9000,445,57,2030,run-up: steady routine
-2026-11-11,Wed,10400,430,58,2085,run-up: steady routine
-2026-11-12,Thu,8900,445,57,2025,
-2026-11-13,Fri,11400,430,58,2130,
-2026-11-14,Sat,7600,470,57,1970,
-2026-11-15,Sun,6200,455,57,1910,
-2026-11-16,Mon,10800,440,57,2105,
-2026-11-17,Tue,7300,330,63,1955,"midterm week: short sleep, then a long recovery night"
-2026-11-18,Wed,9400,165,71,2045,"midterm week: short sleep, then a long recovery night"
-2026-11-19,Thu,4100,540,57,1820,"midterm week: short sleep, then a long recovery night"
-2026-11-20,Fri,9800,465,57,2060,
-2026-11-21,Sat,8100,480,57,1990,
-2026-11-22,Sun,,,,,no data: tracker left at home
-2026-11-23,Mon,10500,450,57,2090,
-2026-11-24,Tue,9100,440,57,2030,
-2026-11-25,Wed,5200,400,59,1870,Thanksgiving at home: fewer steps
-2026-11-26,Thu,6400,470,57,1920,Thanksgiving at home: fewer steps
-2026-11-27,Fri,5900,505,57,1900,Thanksgiving at home: fewer steps
-2026-11-28,Sat,7200,480,57,1950,Thanksgiving at home: fewer steps
-2026-11-29,Sun,4600,425,58,1845,Thanksgiving at home: fewer steps
-2026-11-30,Mon,8700,435,57,2015,
-2026-12-01,Tue,9000,450,57,2030,
-2026-12-02,Wed,6800,395,59,1935,"interview: early start, lots of walking"
-2026-12-03,Thu,,420,58,,no steps: tracker uncharged
-2026-12-04,Fri,11200,300,64,2120,"interview: early start, lots of walking"
-2026-12-05,Sat,7400,455,57,1960,
-2026-12-06,Sun,6100,465,57,1905,
-2026-12-07,Mon,2400,515,60,1750,"a cold: steps well down, sleeping longer"
-2026-12-08,Tue,2900,500,60,1770,"a cold: steps well down, sleeping longer"
-2026-12-09,Wed,3600,480,57,1800,"a cold: steps well down, sleeping longer"
-2026-12-10,Thu,2100,470,60,1740,partial day (today)
+date,weekday,steps,sleep_minutes,bedtime,wake_time,active_zone_minutes,resting_hr,workout_minutes,calories_out,note
+2026-10-22,Thu,9300,450,1410,440,28,57,60,2040,run-up: steady routine
+2026-10-23,Fri,10700,440,1420,440,35,57,45,2100,run-up: steady routine
+2026-10-24,Sat,7900,475,1400,455,22,57,0,1980,run-up: steady routine
+2026-10-25,Sun,6400,465,1400,445,15,57,0,1920,run-up: steady routine
+2026-10-26,Mon,10600,430,1425,435,34,58,45,2095,run-up: steady routine
+2026-10-27,Tue,8900,445,1415,440,26,57,0,2025,run-up: steady routine
+2026-10-28,Wed,11100,435,1420,435,36,57,45,2115,run-up: steady routine
+2026-10-29,Thu,9200,440,1420,440,28,57,60,2035,run-up: steady routine
+2026-10-30,Fri,10800,425,1430,435,35,58,45,2105,run-up: steady routine
+2026-10-31,Sat,7900,485,1390,455,22,57,0,1980,run-up: steady routine
+2026-11-01,Sun,5900,465,1400,445,13,57,0,1900,run-up: steady routine
+2026-11-02,Mon,,,,,,,,,run-up: steady routine
+2026-11-03,Tue,9000,455,1410,445,27,57,0,2030,run-up: steady routine
+2026-11-04,Wed,10100,445,1415,440,32,57,45,2075,run-up: steady routine
+2026-11-05,Thu,9400,455,1410,445,29,57,60,2045,run-up: steady routine
+2026-11-06,Fri,10500,440,1420,440,34,57,45,2090,run-up: steady routine
+2026-11-07,Sat,8000,485,1390,455,22,57,0,1985,run-up: steady routine
+2026-11-08,Sun,6300,470,1400,450,15,57,0,1915,run-up: steady routine
+2026-11-09,Mon,10200,440,1420,440,32,57,45,2080,run-up: steady routine
+2026-11-10,Tue,9000,445,1415,440,27,57,0,2030,run-up: steady routine
+2026-11-11,Wed,10400,430,1425,435,33,58,45,2085,run-up: steady routine
+2026-11-12,Thu,8900,445,1415,440,26,57,60,2025,
+2026-11-13,Fri,11400,430,1425,435,38,58,45,2130,
+2026-11-14,Sat,7600,470,1400,450,20,57,0,1970,
+2026-11-15,Sun,6200,455,1410,445,14,57,0,1910,
+2026-11-16,Mon,10800,440,1420,440,35,57,45,2105,
+2026-11-17,Tue,7300,330,1505,415,19,63,0,1955,"midterm week: short sleep, then a long recovery night"
+2026-11-18,Wed,9400,165,1640,385,29,71,0,2045,"midterm week: short sleep, then a long recovery night"
+2026-11-19,Thu,4100,540,1365,485,5,57,0,1820,"midterm week: short sleep, then a long recovery night"
+2026-11-20,Fri,9800,465,1400,445,30,57,45,2060,
+2026-11-21,Sat,8100,480,1395,455,23,57,90,1990,
+2026-11-22,Sun,,,,,,,,,no data: tracker left at home
+2026-11-23,Mon,10500,450,1410,440,34,57,45,2090,
+2026-11-24,Tue,9100,440,1420,440,27,57,0,2030,
+2026-11-25,Wed,5200,400,1450,430,10,59,0,1870,Thanksgiving at home: fewer steps
+2026-11-26,Thu,6400,470,1400,450,15,57,0,1920,Thanksgiving at home: fewer steps
+2026-11-27,Fri,5900,505,1380,465,13,57,0,1900,Thanksgiving at home: fewer steps
+2026-11-28,Sat,7200,480,1395,455,19,57,0,1950,Thanksgiving at home: fewer steps
+2026-11-29,Sun,4600,425,1430,435,7,58,0,1845,Thanksgiving at home: fewer steps
+2026-11-30,Mon,8700,435,1420,435,25,57,45,2015,
+2026-12-01,Tue,9000,450,1410,440,27,57,0,2030,
+2026-12-02,Wed,6800,395,1455,430,17,59,0,1935,"interview: early start, lots of walking"
+2026-12-03,Thu,,420,1435,435,,58,,,no steps: tracker uncharged
+2026-12-04,Fri,11200,300,1530,410,37,64,0,2120,"interview: early start, lots of walking"
+2026-12-05,Sat,7400,455,1410,445,20,57,0,1960,
+2026-12-06,Sun,6100,465,1400,445,14,57,0,1905,
+2026-12-07,Mon,2400,515,1380,475,0,60,0,1750,"a cold: steps well down, sleeping longer"
+2026-12-08,Tue,2900,500,1385,465,0,60,0,1770,"a cold: steps well down, sleeping longer"
+2026-12-09,Wed,3600,480,1395,455,2,57,0,1800,"a cold: steps well down, sleeping longer"
+2026-12-10,Thu,2100,470,1400,450,0,60,60,1740,partial day (today)

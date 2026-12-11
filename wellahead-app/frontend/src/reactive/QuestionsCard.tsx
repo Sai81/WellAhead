@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import type { Answer, Question } from './types'
 
+/** Written out, since the check-in asks one question per flagged routine. */
+const COUNTS: Record<number, string> = { 2: 'Two', 3: 'Three', 4: 'Four' }
+
 export function QuestionsCard({ questions, answers, editable, canSubmit, onPick, onFreeText, onSubmit }: {
   questions: Question[]
   answers: Record<string, Answer>
@@ -13,7 +16,7 @@ export function QuestionsCard({ questions, answers, editable, canSubmit, onPick,
   const [showWhy, setShowWhy] = useState(false)
   return <article className="panel rx-card" aria-labelledby="rx-questions">
     <div className="section-heading">
-      <h2 id="rx-questions"><span className="rx-step">3</span> {questions.length === 1 ? 'A quick question' : 'Two quick questions'}</h2>
+      <h2 id="rx-questions"><span className="rx-step">3</span> {questions.length === 1 ? 'A quick question' : `${COUNTS[questions.length] ?? questions.length} quick questions`}</h2>
       <button type="button" className="plain small" aria-expanded={showWhy} onClick={() => setShowWhy(!showWhy)}>
         Why am I being asked this?
       </button>

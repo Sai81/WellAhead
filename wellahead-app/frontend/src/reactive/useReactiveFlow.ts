@@ -7,7 +7,7 @@ import type { AnswerResponse, DiagnoseRequest, DiagnoseResponse, PlanItem, Start
 const message = (problem: unknown, fallback: string) => (problem instanceof Error ? problem.message : fallback)
 
 /** Connects the reducer to /api/v1/reactive. Components only call these handlers. */
-export function useReactiveFlow(session: Session) {
+export function useReactiveFlow(session: Session, referenceDays: 7 | 14 = 14) {
   const [state, dispatch] = useReducer(reducer, initialState)
 
   async function call<T>(path: string, body: unknown, backTo: Phase): Promise<T | undefined> {
@@ -21,9 +21,10 @@ export function useReactiveFlow(session: Session) {
 
   async function run() {
     dispatch({ type: 'diagnose_start' })
-    const body = session.mode === 'demo'
-      ? state.settings
-      : { n_days: state.settings.n_days, clarify: state.settings.clarify }
+    const body = {
+      ...(session.mode === 'demo' ? state.settings : { n_days: state.settings.n_days, clarify: state.settings.clarify }),
+      reference_days: referenceDays,
+    }
     const res = await call<DiagnoseResponse>('/diagnose', body, 'ended')
     if (res) dispatch({ type: 'diagnose_done', res })
   }

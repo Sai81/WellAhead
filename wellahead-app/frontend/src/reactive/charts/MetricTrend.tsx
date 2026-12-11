@@ -1,24 +1,26 @@
 import { formatDate } from '../../api'
-import { formatMinutes } from '../format'
+import { SUFFIX, formatReading, formatTick } from '../../metrics'
 import type { Comparison, HistoryDay } from '../types'
 import { ColumnChart, NumbersTable, type Column, type Tone } from './ColumnChart'
 
 const TONE: Record<HistoryDay['period'], Tone> = { recent: 'accent', usual: 'context', between: 'faint' }
-const PERIOD: Record<HistoryDay['period'], string> = {
+export const PERIOD_LABELS: Record<HistoryDay['period'], string> = {
   recent: 'recent days', usual: 'Your usual period', between: 'between the two',
 }
 
+/** Every routine reads in its own unit: a bedtime is a clock time, not a count of steps. */
 function formatAmount(item: Comparison, value: number): string {
-  return item.unit === 'minutes' ? formatMinutes(value) : `${Math.round(value).toLocaleString()} steps`
+  return `${formatReading(value, item.unit)}${SUFFIX[item.unit]}`
 }
 
 function tick(item: Comparison, value: number): string {
-  if (item.unit === 'minutes') return `${Math.round(value / 60)}h`
-  return value >= 1000 ? `${Math.round(value / 100) / 10}k` : String(value)
+  return formatTick(value, item.unit)
 }
 
 /** Every day from the start of Your usual to yesterday, recent days highlighted, usual as a line. */
-export function MetricTrend({ item, name }: { item: Comparison; name: string }) {
+export function MetricTrend({ item, name, numbers = true }: {
+  item: Comparison; name: string; /** Off where one shared table covers every routine. */ numbers?: boolean
+}) {
   const history = item.history
   if (!history?.length) return null
 
@@ -48,11 +50,11 @@ export function MetricTrend({ item, name }: { item: Comparison; name: string }) 
       {hasBetween && <span><i className="cx-swatch cx-bg-faint" />In neither</span>}
       {hasMissing && <span><i className="cx-ring" />No record</span>}
     </div>
-    <NumbersTable caption={`${name} each day`} headers={['Date', name, 'Period']}
+    {numbers && <NumbersTable caption={`${name} each day`} headers={['Date', name, 'Period']}
       rows={history.map(day => [
         formatDate(day.date, { weekday: 'short', month: 'short', day: 'numeric' }),
         day.value === null ? 'No record' : formatAmount(item, day.value),
-        PERIOD[day.period],
-      ])} />
+        PERIOD_LABELS[day.period],
+      ])} />}
   </div>
 }

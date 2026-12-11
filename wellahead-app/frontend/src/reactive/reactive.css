@@ -27,14 +27,33 @@
 }
 
 /* What changed */
-.rx-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
-@media (max-width: 560px) { .rx-metrics { grid-template-columns: minmax(0, 1fr); } }
-.rx-metric { min-width: 0; border: 1px solid var(--border); border-radius: .75rem; padding: .7rem .8rem; display: grid; gap: .2rem; }
+/* Eight routines won't fit across the card, and stacking them buries the ones that changed.
+   One row that scrolls sideways keeps every routine the same size and the comparison between
+   them honest. scroll-snap stops a drag leaving a card half off the edge, and the group is
+   focusable so a keyboard can reach the routines past the fold. */
+.rx-metrics {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(13.5rem, 1fr);
+  gap: .65rem;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  padding-bottom: .4rem;
+  scrollbar-width: thin;
+}
+.rx-metrics:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: .75rem; }
+@media (max-width: 560px) { .rx-metrics { grid-auto-columns: minmax(11.5rem, 1fr); } }
+.rx-metric { min-width: 0; scroll-snap-align: start; border: 1px solid var(--border); border-radius: .75rem; padding: .7rem .8rem; display: grid; gap: .2rem; }
 .rx-flagged { background: #fff6e8; border-color: #efd2a3; }
 .rx-metric-top { display: flex; justify-content: space-between; font-size: .8rem; color: var(--muted); }
 .rx-flagged .rx-metric-top strong { color: #8a4b0f; }
 .rx-metric-value { font-size: 1.45rem; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-.rx-metric-value span { font-size: .8rem; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+.rx-metric-value span {
+  /* Its own line: readings now run from "8,134" to "1:13 AM" to "2,051 kcal", and inline the
+     comparison wrapped mid-phrase at whichever width the card happened to be. */
+  display: block;
+  font-size: .8rem; font-weight: 500; letter-spacing: 0; color: var(--muted);
+}
 
 /* Calendar strip */
 .rx-cal { display: grid; gap: .4rem; }

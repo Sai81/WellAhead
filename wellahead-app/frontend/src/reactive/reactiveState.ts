@@ -1,4 +1,4 @@
-import type { AnswerResponse, Answer, Comparison, DiagnoseRequest, DiagnoseResponse, GroupedCalendar, PlanItem, Question, StartResponse } from './types'
+import type { AnswerResponse, Answer, Comparison, ContextMeasure, DiagnoseRequest, DiagnoseResponse, GroupedCalendar, PlanItem, Question, StartResponse } from './types'
 
 /** Where the check-in is. Only one phase accepts input at a time. */
 export type Phase =
@@ -19,7 +19,7 @@ export type NoticeKind = 'no_change' | 'insufficient_data' | 'safety' | 'error'
 
 /** Each timeline entry is a typed card, not a free-form chat message. */
 export type Step =
-  | { kind: 'comparison'; id: string; window: { start_date: string; end_date: string }; comparisons: Comparison[] }
+  | { kind: 'comparison'; id: string; window: { start_date: string; end_date: string }; comparisons: Comparison[]; context: ContextMeasure[] }
   | { kind: 'calendar'; id: string; calendar: GroupedCalendar }
   | { kind: 'questions'; id: string; questions: Question[] }
   | { kind: 'user_answer'; id: string; text: string }
@@ -109,7 +109,7 @@ export function reducer(state: ReactiveState, action: Action): ReactiveState {
 
     case 'diagnose_done': {
       const res = action.res
-      const comparison: Step = { kind: 'comparison', id: uid('cmp'), window: res.window, comparisons: res.comparisons }
+      const comparison: Step = { kind: 'comparison', id: uid('cmp'), window: res.window, comparisons: res.comparisons, context: res.context_measures ?? [] }
       if (res.status === 'no_change' || res.status === 'insufficient_data') {
         return { ...state, phase: 'ended', timeline: [comparison, notice(res.status, res.message)] }
       }

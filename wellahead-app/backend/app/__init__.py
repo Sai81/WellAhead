@@ -13,12 +13,14 @@ from . import (
     baselines,
     checkin_routes,
     demo_calendar,
+    demo_data,
     fixtures,
     google_connection,
     health,
     preference_routes,
     proactive_routes,
     reactive_routes,
+    scenarios,
     schedule_routes,
 )
 from .browser_session import BrowserSessionStore
@@ -122,6 +124,8 @@ def create_app(overrides: dict | None = None) -> Flask:
             return None
         g.mode = "demo" if mode == "test" else mode
         g.user_id = session.get("user_id")
+        # The disruption scenario this browser picked (demo only); fixtures.py reads it.
+        g.demo_scenario = session.get("demo_scenario") if g.mode == "demo" else None
         if g.user_id:
             with transaction(app.config["DATABASE"]) as db:
                 if not db.execute("SELECT id FROM users WHERE id = ?", (g.user_id,)).fetchone():
@@ -170,7 +174,31 @@ def create_app(overrides: dict | None = None) -> Flask:
             "can_refresh": can_refresh,
             "google_configured": g.mode == "live" and google_connection.oauth_ready(),
             "assistant": assistant_info(app.config["LLM"]),
+            "demo_scenario": g.demo_scenario,
         }
+
+    @app.get("/api/v1/demo/scenarios")
+    def demo_scenarios():
+        if g.mode != "demo":
+            return api_error("live_mode", "Scenarios are for demo data only.", 409)
+        return {
+            "chosen": g.demo_scenario,
+            "dataset": bool(demo_data.bundle()),
+            "scenarios": [
+                {"id": key, "name": item.name, "summary": item.summary, "expect": item.expect}
+                for key, item in scenarios.SCENARIOS.items()
+            ],
+        }
+
+    @app.put("/api/v1/demo/scenario")
+    def choose_demo_scenario():
+        if g.mode != "demo":
+            return api_error("live_mode", "Scenarios are for demo data only.", 409)
+        chosen = (request.get_json(silent=True) or {}).get("scenario")
+        if chosen is not None and chosen not in scenarios.SCENARIOS:
+            return api_error("invalid_scenario", "Choose one of the listed scenarios.", 400)
+        session["demo_scenario"] = chosen
+        return {"chosen": chosen}
 
     @app.post("/api/v1/google/connect")
     def google_connect():
@@ -266,7 +294,9 @@ def create_app(overrides: dict | None = None) -> Flask:
             g.user_id, today(), mode=g.mode, scenario=scenario, reference_days=days
         )
 
-    @app.route("/api/v1/goals/<any(steps,sleep):metric>", methods=["PUT", "DELETE"])
+    # Every routine takes a goal now, so the converter lists all eight. Flask matches the
+    # name exactly, which keeps an unknown metric a 404 rather than a database error.
+    @app.route("/api/v1/goals/<any(steps,sleep,bedtime,wake_time,active_zone_minutes,resting_hr,workout_minutes,calories_out):metric>", methods=["PUT", "DELETE"])
     def goal(metric):
         if not g.user_id:
             return api_error("not_connected", "Connect Google to save a goal.", 401)

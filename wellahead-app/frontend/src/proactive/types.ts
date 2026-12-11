@@ -1,10 +1,10 @@
 // Shapes returned by /api/v1/proactive/* (backend/app/proactive.py).
-import type { Metric } from '../api'
+import type { Metric, Unit } from '../api'
 import type { GroupedCalendar, Plan, Source } from '../reactive/types'
 
 export type Baseline = {
   metric: Metric
-  unit: 'steps' | 'minutes'
+  unit: Unit
   usual: number | null
   goal: number | null
   baseline: number | null // what the plan is measured against: the goal if set, else usual

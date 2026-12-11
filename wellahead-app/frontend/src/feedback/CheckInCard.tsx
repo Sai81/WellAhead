@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, write, type Session } from '../api'
 import { itemWhen } from '../reactive/format'
 import { RememberPreferences } from './preferences'
@@ -64,15 +64,27 @@ function problemText(error: unknown, fallback: string) {
 export function CheckIns({ session, refreshKey }: { session: Session; refreshKey: string }) {
   const [checkins, setCheckins] = useState<CheckIn[]>([])
   const [catalog, setCatalog] = useState<Catalog | null>(null)
+  // Sessions whose card has nothing left in it but "Thanks — saved". A ref rather than state:
+  // the effect below reads it on a restart and must see the latest set, not the one captured
+  // when it last ran.
+  const done = useRef<Set<string>>(new Set())
 
   useEffect(() => {
+    // A new run clears the acknowledgements of runs the student has already finished with:
+    // "Thanks — saved" sitting above a fresh check-in is noise. A card still offering
+    // suggestions stays, because those are the student's to act on and a new run doesn't
+    // withdraw them.
+    const restarted = refreshKey === 'diagnosing'
+    const keep = (list: CheckIn[]) =>
+      restarted ? list.filter(c => !done.current.has(c.session_id)) : list
+    if (restarted) setCheckins(keep)
     api<{ checkins: CheckIn[] }>('/feedback/checkins')
-      // The server drops a plan once its outcomes are saved. Keep cards already on screen, so
-      // the student can still read and finish their suggestions.
+      // The server drops a plan once its outcomes are saved, so what it returns is whatever is
+      // still open; cards already on screen are kept so part-finished work isn't lost.
       .then(res => setCheckins(current => {
         const latest = new Map(res.checkins.map(c => [c.session_id, c]))
         const added = res.checkins.filter(c => !current.some(old => old.session_id === c.session_id))
-        return [...added, ...current.map(c => latest.get(c.session_id) ?? c)]
+        return [...added, ...keep(current).map(c => latest.get(c.session_id) ?? c)]
       }))
       .catch(() => undefined)  // keep what is already shown
   }, [refreshKey])
@@ -84,7 +96,8 @@ export function CheckIns({ session, refreshKey }: { session: Session; refreshKey
   // Real check-ins wait for the follow-up time. Demo mode shows them early for testing.
   const shown = checkins.filter(c => c.due || session.mode === 'demo')
   return <>{shown.map(c =>
-    <CheckInCard key={c.session_id} checkin={c} session={session} catalog={catalog} />)}</>
+    <CheckInCard key={c.session_id} checkin={c} session={session} catalog={catalog}
+      onDone={() => done.current.add(c.session_id)} />)}</>
 }
 
 /**
@@ -92,13 +105,20 @@ export function CheckIns({ session, refreshKey }: { session: Session; refreshKey
  * straight away; the follow-up question appears once a barrier is picked. Saving stores the
  * outcomes, then turns each item's answers into a suggestion to keep or dismiss.
  */
-export function CheckInCard({ checkin, session, catalog }:
-  { checkin: CheckIn; session: Session; catalog: Catalog | null }) {
+export function CheckInCard({ checkin, session, catalog, onDone }:
+  { checkin: CheckIn; session: Session; catalog: Catalog | null
+    /** Called once this card has nothing left to act on, so a new run can clear it. */
+    onDone?: () => void }) {
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({})
   const [barriers, setBarriers] = useState<Record<string, string>>({})
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [phase, setPhase] = useState<'answering' | 'saving' | 'suggestions' | 'finished'>('answering')
+
+  // Reported from an effect, not from the branch below: telling the parent during render
+  // would be a side effect in render.
+  useEffect(() => { if (phase === 'finished') onDone?.() }, [phase])
+
   const [outcomesSaved, setOutcomesSaved] = useState(false)
   const [results, setResults] = useState<Record<string, Reflection>>({})
   const [decisions, setDecisions] = useState<Record<string, Decision>>({})

@@ -1,9 +1,9 @@
 // Shapes returned by /api/v1/reactive/* (backend/app/reactive.py).
-import type { Metric } from '../api'
+import type { BusyCategory, Metric, Unit } from '../api'
 
 export type Comparison = {
   metric: Metric
-  unit: 'steps' | 'minutes'
+  unit: Unit
   recent: number | null
   usual: number | null
   goal: number | null
@@ -17,13 +17,27 @@ export type Comparison = {
   total_days: number
   required_days: number
   daily: { date: string; value: number | null }[] // null = no record, never zero
+  /** Plain difference from the baseline, in the metric's own unit. */
+  shift: number | null
   history?: HistoryDay[] // start of Your usual to yesterday, for charts
   evidence_id: string
 }
 
 export type HistoryDay = { date: string; value: number | null; period: 'usual' | 'between' | 'recent' }
 
-import type { BusyCategory } from '../api'
+/** Bedtime, wake time, Active Zone Minutes, resting heart rate: charted, never flagged. */
+export type ContextMeasure = {
+  metric: 'bedtime' | 'wake_time' | 'active_zone_minutes' | 'resting_hr'
+  label: string
+  unit: 'clock_minutes' | 'minutes' | 'bpm'
+  recent: number | null
+  usual: number | null
+  change: number | null // plain difference from usual (minutes, or bpm)
+  usable_days: number
+  total_days: number
+  evidence_id: string
+  history: HistoryDay[]
+}
 
 /**
  * One booked block. `category` and `title` come from demo data only — Google's freeBusy
@@ -99,7 +113,12 @@ export type Plan = {
 }
 
 type DateWindow = { start_date: string; end_date: string }
-type Evidence = { window: DateWindow; reference: DateWindow; comparisons: Comparison[] }
+type Evidence = {
+  window: DateWindow
+  reference: DateWindow & { reference_days?: number }
+  comparisons: Comparison[]
+  context_measures?: ContextMeasure[]
+}
 
 export type DiagnoseResponse = Evidence & (
   | { status: 'questions'; session_id: string; past_calendar: GroupedCalendar; questions: Question[]; questions_source: Source }
@@ -114,6 +133,7 @@ export type StartResponse = { status: 'started'; follow_up_at: string; calendar_
 
 export type DiagnoseRequest = {
   n_days: number
+  reference_days?: 7 | 14
   clarify: boolean
   health_scenario?: 'routine' | 'sparse'
   calendar_scenario?: 'busy' | 'empty' | 'denied'

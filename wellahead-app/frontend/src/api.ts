@@ -1,9 +1,12 @@
 export type Mode = 'demo' | 'live'
-export type Metric = 'steps' | 'sleep'
+export type Metric =
+  | 'steps' | 'sleep' | 'bedtime' | 'wake_time'
+  | 'active_zone_minutes' | 'resting_hr' | 'workout_minutes' | 'calories_out'
+export type Unit = 'steps' | 'minutes' | 'clock_minutes' | 'bpm' | 'kcal'
 
 export type RoutineMetric = {
   metric: Metric
-  unit: 'steps' | 'minutes'
+  unit: Unit
   usual: number | null
   goal: number | null
   usable_days: number
@@ -35,13 +38,15 @@ export type Session = {
   capabilities: Record<Metric | 'calendar', boolean>
   // 'model' means check-ins send data to the named language model; 'rules' means nothing leaves the app.
   assistant: { mode: 'model' | 'rules'; provider: string | null; model: string | null }
+  /** Demo only: the disruption scenario this browser picked, or null for the default data. */
+  demo_scenario?: string | null
 }
 
 export type HealthDays = {
   mode: Mode
   start_date: string
   end_date: string
-  units: Record<Metric, 'steps' | 'minutes'>
+  units: Record<Metric, Unit>
   days: { date: string; steps: number | null; sleep_minutes: number | null }[]
   streams: Record<Metric, {
     status: 'ready' | 'not_fetched' | 'unavailable' | 'partial'

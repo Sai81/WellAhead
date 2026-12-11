@@ -68,7 +68,23 @@ p + p { margin-top: .35rem; }
 .connection { position: relative; }
 .connection summary { list-style: none; }
 .connection summary::-webkit-details-marker { display: none; }
-.connection summary::after { content: "⌄"; font-size: .9rem; }
+.connection summary {
+  cursor: pointer;
+  /* Drawn from two borders rather than a glyph: "⌄" renders at a different size and baseline
+     in every font, which is why it looked like a speck. */
+}
+.connection summary::after {
+  content: "";
+  width: .4rem;
+  height: .4rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  border-radius: 1px;
+  transform: translateY(-.15em) rotate(45deg);
+  transition: transform .15s ease;
+}
+.connection[open] summary::after { transform: translateY(.1em) rotate(-135deg); }
+.connection summary:hover::after { opacity: .75; }
 .connection-dot { width: .44rem; height: .44rem; border-radius: 50%; background: #cbe989; }
 .connection-dot.attention { background: #ffd28b; }
 .connection-menu {
@@ -151,6 +167,15 @@ h3 { font-size: .95rem; font-weight: 700; }
 .metric-dot { width: .55rem; height: .55rem; border-radius: .15rem; flex: none; }
 .metric-dot--steps, .cat-dot--classes { background: #1f7a4d; }
 .metric-dot--sleep { background: #6d4ce0; }
+/* The six routines added alongside them. Drawn from the same palette as the calendar
+   categories, which cleared colour-blind separation on this background. These dots sit beside
+   a written label and never carry identity on their own, so they are a cue, not the encoding. */
+.metric-dot--bedtime { background: #2563c9; }
+.metric-dot--wake_time { background: #a86e00; }
+.metric-dot--active_zone_minutes { background: #00916f; }
+.metric-dot--resting_hr { background: #c2410c; }
+.metric-dot--workout_minutes { background: #7a1f5c; }
+.metric-dot--calories_out { background: #4f5d2f; }
 .metric-dot--calendar, .cat-dot--exams { background: #c2410c; }
 .cat-dot--study { background: #2563c9; }
 .cat-dot--work { background: #6d4ce0; }
@@ -268,7 +293,9 @@ tbody th { font-weight: 600; }
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  height: 9rem;
+  /* Border-box: the padding sits under the bars (the day labels), so add it to the height to
+     keep "12h" level with the top of a bar and "0" with its foot. */
+  height: calc(9rem + 1.05rem);
   padding-bottom: 1.05rem;
   font-size: .68rem;
   color: var(--muted);
@@ -318,3 +345,24 @@ tbody th { font-weight: 600; }
   .dashboard-heading button { max-width: 8rem; }
   .source-card { flex: 1 1 100%; }
 }
+
+/* Back on track: time booked after 8 PM, under each column of the stacked chart. */
+.stack-chart--evening .stack-axis { height: calc(9rem + 2.35rem); padding-bottom: 2.35rem; }
+.stack-evening {
+  margin-top: .2rem; padding: .12rem 0; border-radius: .25rem; font-size: .66rem; text-align: center;
+  color: var(--muted); background: #f2f5f0; font-variant-numeric: tabular-nums; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.stack-evening.is-late { background: #ece6f8; color: #3d2a85; font-weight: 700; }
+.stack-evening-note { margin-top: .4rem; }
+.rx-insights > summary {
+  cursor: pointer;
+  font-size: .85rem;
+  font-weight: 650;
+  color: var(--muted);
+  padding: .5rem 0 .1rem;
+}
+.rx-insights > summary:hover { color: var(--ink); }
+.scenario-picker select { font: inherit; padding: .3rem .35rem; border: 1px solid #aebfb2; border-radius: .4rem; background: var(--surface); color: var(--ink); width: 100%; }
+.scenario-picker label { display: grid; gap: .3rem; margin: .4rem 0 .5rem; font-size: .8rem; font-weight: 650; }
+@media (max-width: 560px) { .scenario-name { display: none; } }

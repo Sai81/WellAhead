@@ -10,7 +10,7 @@ Install Python 3.12 or later with `uv`, and Node.js 22 or later with npm. From `
 make setup
 ```
 
-In separate terminals, run `make dev-api` and `make dev-web`. Open [the dashboard](http://localhost:5173). By default the app runs with labeled synthetic data. You can edit and reset a goal or look up a date range in Calendar availability. Local databases live under the ignored `var/` directory.
+In separate terminals, run `make dev-api` and `make dev-web`. Open [the dashboard](http://localhost:5173). By default the app runs with labeled synthetic data. To show a particular kind of disruption, open the **Synthetic demo data** menu at the top right and pick a scenario (exam crunch, back-to-back week, watch left off, under the weather, late nights out, or a steady week). Every page switches to it, and the menu says what each journey should surface. You can edit and reset a goal or look up a date range in Calendar availability. Local databases live under the ignored `var/` directory.
 
 In demo mode, review a plan in **Back on track** or **Look ahead**, then start it to book its timed activities. Find them under **Scheduled by WellAhead** on the dashboard. They also count as busy time in later demo runs. Flexible suggestions stay in the plan. Live Google Calendar access is read-only.
 
@@ -31,7 +31,7 @@ Check-in questions and plans come from built-in rules by default, so the app, th
 1. Give the backend Anthropic credentials. Either sign in with `ant auth login` (on macOS, `brew install anthropics/tap/ant`), or create an API key in the Claude Console and set `ANTHROPIC_API_KEY` in `.env`. Both bill a Claude Console organization. Leave the key line commented out when you use the sign-in, because an empty key hides it.
 2. Set `WELLAHEAD_ASSISTANT=model` in `.env` and restart Flask. `WELLAHEAD_MODEL` chooses the model.
 
-A check-in then sends the model the daily step and sleep values, Your usual and goals, busy times, saved timing preferences, and the student's answers. It does not send a name, email or user ID, and the Back on track page says so before a check-in runs. If the model is unreachable or its reply fails the checks in `reactive.py`, the built-in rules write that step instead, and the stored session records which of the two did. The model client is `backend/app/llm.py`. The tests use a fake model and never call a real one.
+A check-in then sends the model the daily step and sleep values, Your usual and goals, averages of the context measures (bedtime, wake time, Active Zone Minutes, resting heart rate) against their usual, busy times, saved timing preferences, and the student's answers.It does not send a name, email or user ID, and the Back on track page says so before a check-in runs. If the model is unreachable or its reply fails the checks in `reactive.py`, the built-in rules write that step instead, and the stored session records which of the two did. The model client is `backend/app/llm.py`. The tests use a fake model and never call a real one.
 
 ## Connect a Google tester account
 

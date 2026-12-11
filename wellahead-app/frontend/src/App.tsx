@@ -5,6 +5,8 @@ import { BaselinePanel } from './BaselinePanel'
 import { RecordsPanel } from './RecordsPanel'
 import { ReactiveView } from './reactive/ReactiveView'
 import { ProactiveView } from './proactive/ProactiveView'
+import { useUsualWindow } from './preferences'
+import { ScenarioPicker } from './ScenarioPicker'
 
 type View = 'dashboard' | 'reactive' | 'proactive'
 const VIEWS: Record<string, View> = { '#back-on-track': 'reactive', '#look-ahead': 'proactive' }
@@ -49,6 +51,9 @@ export function App() {
   const [healthRevision, setHealthRevision] = useState(0)
   const [view, setView] = useState(viewFromHash)
   const [calendarRange, setCalendarRange] = useState<CalendarBusy>()
+  // Bumped when the demo scenario changes, so every view reloads its data together.
+  const [dataRevision, setDataRevision] = useState(0)
+  const [usualDays, setUsualDays] = useUsualWindow()
   const span = recordedSpan(health)
 
   useEffect(() => {
@@ -74,7 +79,7 @@ export function App() {
     }
     void load()
     return () => { active = false }
-  }, [])
+  }, [dataRevision])
 
   async function connect() {
     if (!session) return
@@ -113,7 +118,8 @@ export function App() {
           <a href="#back-on-track" aria-current={view === 'reactive' ? 'page' : undefined}>Back on track</a>
           <a href="#look-ahead" aria-current={view === 'proactive' ? 'page' : undefined}>Look ahead</a>
         </nav>}
-        {session?.mode === 'demo' && <span className="badge">Synthetic demo data</span>}
+        {session?.mode === 'demo' && session.connected &&
+          <ScenarioPicker session={session} onChanged={() => setDataRevision(revision => revision + 1)} />}
         {session?.mode === 'live' && session.connected && permissions && <details className="connection">
           <summary className="badge">
             <span className={fullyConnected ? 'connection-dot' : 'connection-dot attention'} aria-hidden="true" />
@@ -140,7 +146,7 @@ export function App() {
             <p className="dashboard-date">Spot a change in your routine and plan a small way back.</p>
           </div>
         </div>
-        <ReactiveView session={session} />
+        <ReactiveView key={dataRevision} session={session} referenceDays={usualDays} />
       </> : view === 'proactive' && session?.connected ? <>
         <div className="dashboard-heading">
           <div>
@@ -148,7 +154,7 @@ export function App() {
             <p className="dashboard-date">See which routines your next few days could squeeze, and plan around them.</p>
           </div>
         </div>
-        <ProactiveView session={session} />
+        <ProactiveView key={dataRevision} session={session} referenceDays={usualDays} />
       </> : <>
         <div className="dashboard-heading">
           <h1>Your routine</h1>
@@ -178,9 +184,10 @@ export function App() {
             : <p>Google OAuth configuration is required for live access.</p>}
         </section>}
         {session?.connected && <div className="dashboard-body">
-          <BaselinePanel session={session} healthRevision={healthRevision} />
+          <BaselinePanel key={dataRevision} session={session} healthRevision={healthRevision}
+            days={usualDays} onDays={setUsualDays} />
           <div className="dashboard-main">
-            <CalendarPanel session={session} onLoaded={setCalendarRange} />
+            <CalendarPanel key={dataRevision} session={session} onLoaded={setCalendarRange} />
             <RecordsPanel health={health} timezone={session.timezone} loadFailed={Boolean(error && !health)} />
           </div>
         </div>}

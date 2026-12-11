@@ -38,7 +38,7 @@ def test_a_loaded_week_is_anticipated_then_planned_inside_the_window(browser):
     assert result["status"] == "anticipations"
     # Every anticipation names a baseline that has a usual, and days inside the window.
     usual = {b["metric"] for b in result["baselines"] if b["usual"] is not None}
-    assert usual == {"steps", "sleep"}
+    assert {"steps", "sleep"} <= usual  # every routine with a baseline is in play
     for item in result["anticipations"]:
         assert item["metric"] in usual
         assert all(
@@ -152,15 +152,18 @@ def test_one_dismissal_still_plans_for_the_rest(browser):
     result = look_ahead(client, headers).json
     anticipations = result["anticipations"]
     assert len(anticipations) >= 2, "the demo week should raise both baselines"
-    kept, dropped = anticipations[0], anticipations[1]
+    dropped = anticipations[1]
     plan = client.post(
         f"{ROUTE}/feedback",
         headers=headers,
         json={
             "session_id": result["session_id"],
+            # Every anticipation raised needs a view, and the look ahead now raises one per
+            # routine it can see a risk to, so the rest are agreed with.
             "feedback": [
-                {"anticipation_id": kept["id"], "option_id": "agree"},
-                {"anticipation_id": dropped["id"], "option_id": "covered"},
+                {"anticipation_id": a["id"],
+                 "option_id": "covered" if a["id"] == dropped["id"] else "agree"}
+                for a in anticipations
             ],
         },
     ).json["plan"]

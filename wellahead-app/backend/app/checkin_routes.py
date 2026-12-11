@@ -26,14 +26,17 @@ def checkin_error(error: checkin.CheckInError):
 
 @blueprint.get("/checkins")
 def checkins():
-    """Started plans waiting for "How did your plan go?"."""
-    return checkin.pending_checkins(g.user_id, _clock())
+    """Started plans waiting for "How did the previous plan go?" (?journey= for one screen)."""
+    journey = request.args.get("journey")
+    return checkin.pending_checkins(g.user_id, _clock(),
+                                    journey if journey in checkin.TABLES else None)
 
 
 @blueprint.post("/outcomes")
 def outcomes():
     body = checkin.OutcomesInput.model_validate(request.get_json())
-    return checkin.record_outcomes(g.user_id, body, _clock().now)
+    clock = _clock()
+    return checkin.record_outcomes(g.user_id, body, clock.now, clock.timezone)
 
 
 @blueprint.get("/questions")

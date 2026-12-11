@@ -174,28 +174,46 @@ def test_unwell_free_text_stops_the_loop(browser_with):
     assert reply["status"] == "safety"
 
 
-def test_typed_reason_offers_timing_preferences(browser_with):
+def test_timing_reasons_are_collected_for_how_often(browser_with):
+    client, headers = browser_with()
+    session_id, items = planned(client, headers)
+    rnd = ask(client, headers, session_id, [items[0]["id"]]).json
+    reply = answer(client, headers, rnd["round_id"], pick(rnd["questions"], why="tired")).json
+    [row] = reply["timing_reasons"]
+    assert row["item_id"] == items[0]["id"] and row["activity_label"] == "walks"
+    assert row["because"] == "you'll be too tired then"
+    assert row["window"] == "midday" and row["preselect"] == "one_off"  # nothing saved yet
+    assert client.get("/api/v1/feedback/preferences").json["preferences"] == []
+
+
+def test_a_typed_reason_names_the_part_of_the_day_and_how_often(browser_with):
     client, headers = browser_with()
     session_id, items = planned(client, headers)
     rnd = ask(client, headers, session_id, [items[0]["id"]]).json
     reply = answer(client, headers, rnd["round_id"], pick(
-        rnd["questions"], why="other", free_text="I don't like walking in the afternoon")).json
-    assert [p["label"] for p in reply["detected_preferences"]] == ["Avoid afternoons", "Prefer mornings"]
-    alt = reply["alternatives"][0]
-    assert not 14 <= int(alt["start"][11:13]) < 17
-    assert alt["com_b"] == "opportunity" and alt["title"] == "15-minute walk"  # a timing issue
+        rnd["questions"], why="other", free_text="I always hate walking in the afternoon")).json
+    [row] = reply["timing_reasons"]
+    assert row["window"] == "afternoon" and row["preselect"] == "daily"
 
 
-def test_saved_avoid_shapes_new_times_in_the_loop(browser_with):
+def test_reasons_not_about_timing_ask_nothing(browser_with):
+    client, headers = browser_with()
+    session_id, items = planned(client, headers)
+    rnd = ask(client, headers, session_id, [items[0]["id"]]).json
+    reply = answer(client, headers, rnd["round_id"], pick(rnd["questions"], why="place")).json
+    assert reply["timing_reasons"] == []
+
+
+def test_saved_preferences_shape_new_times_in_the_loop(browser_with):
     client, headers = browser_with()
     for window in ("midday", "afternoon", "evening"):
-        client.post("/api/v1/feedback/preferences", headers=headers,
-                    json={"window": window, "stance": "avoid"})
+        client.post("/api/v1/feedback/preferences", headers=headers, json={
+            "title": "walk", "window": window, "days": "every", "stance": "prefer_not"})
     session_id, items = planned(client, headers)
     rnd = ask(client, headers, session_id, [items[0]["id"]]).json
     alt = answer(client, headers, rnd["round_id"],
                  pick(rnd["questions"], why="booked", when="other")).json["alternatives"][0]
-    assert alt["start"] is None or 8 <= int(alt["start"][11:13]) < 11
+    assert alt["start"] is None or 8 <= int(alt["start"][11:13]) < 11 or alt.get("preference_note")
 
 
 # ---------------------------------------------------------------- with a model
@@ -344,25 +362,3 @@ def test_the_same_loop_runs_on_a_proactive_plan(browser_with):
     assert client.post(f"{ROUTE}/questions", headers=headers, json={
         "journey": "reactive", "session_id": session_id,
         "item_ids": [alt["id"]]}).status_code == 404
-
-
-def test_button_answers_offer_timing_preferences(browser_with):
-    client, headers = browser_with()
-    session_id, items = planned(client, headers)
-    rnd = ask(client, headers, session_id, [items[0]["id"]]).json
-    reply = answer(client, headers, rnd["round_id"],
-                   pick(rnd["questions"], why="tired", when="morning")).json
-    labels = [p["label"] for p in reply["detected_preferences"]]
-    assert "Prefer mornings" in labels  # from "Which time would suit you better?"
-    assert any(label.startswith("Avoid") for label in labels)  # too tired at the old time
-
-
-def test_one_off_clash_and_saved_preferences_are_not_offered(browser_with):
-    client, headers = browser_with()
-    client.post("/api/v1/feedback/preferences", headers=headers,
-                json={"window": "morning", "stance": "prefer"})
-    session_id, items = planned(client, headers)
-    rnd = ask(client, headers, session_id, [items[0]["id"]]).json
-    reply = answer(client, headers, rnd["round_id"],
-                   pick(rnd["questions"], why="booked", when="morning")).json
-    assert reply["detected_preferences"] == []

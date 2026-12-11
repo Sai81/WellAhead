@@ -3,7 +3,6 @@ import type { Session } from '../api'
 import { CalendarStrip } from './CalendarStrip'
 import { ComparisonCard } from './ComparisonCard'
 import { CheckIns } from '../feedback/CheckInCard'
-import { TimingPreferences } from '../feedback/preferences'
 import '../feedback/feedback.css'
 import { useScheduleLoop } from '../feedback/useScheduleLoop'
 import { PlanCard } from './PlanCard'
@@ -48,7 +47,7 @@ export function ReactiveView({ session, referenceDays = 14 }: { session: Session
         <p className="muted small rx-usual">Your usual: the average of {referenceDays} days, as on the <a href="#">dashboard</a>.</p>
         {session.assistant.mode === 'model' && <p className="rx-model-note small" role="note">
           Questions and suggestions are written with an AI model ({session.assistant.model} by {session.assistant.provider}).
-          Running a check-in sends it your daily step and sleep totals, Your usual and goals, your average bedtime, wake time, Active Zone Minutes and resting heart rate against your usual, the times your calendar shows you as busy, your saved timing preferences, and your answers.
+          Running a check-in sends it your daily step and sleep totals, Your usual and goals, your average bedtime, wake time, Active Zone Minutes and resting heart rate against your usual, the times your calendar shows you as busy, your saved timing preferences for each activity, and your answers.
           Your name, email and calendar event details are not included. If the model is unavailable, WellAhead uses its built-in rules instead.
         </p>}
         <label>Look back over
@@ -63,7 +62,6 @@ export function ReactiveView({ session, referenceDays = 14 }: { session: Session
         </button>
       </section>
 
-      <TimingPreferences session={session} />
       {session.mode === 'demo' && <details className="panel rx-testing">
         <summary>Testing options</summary>
         <label className="rx-check">
@@ -91,7 +89,6 @@ export function ReactiveView({ session, referenceDays = 14 }: { session: Session
     </aside>
 
     <section className="rx-timeline" aria-label="Check-in steps">
-      <CheckIns session={session} refreshKey={state.phase} />
       {state.phase === 'idle' && <p className="empty">Choose how many days to look back over, then select Run check-in.</p>}
 
       {state.timeline.map(step => {
@@ -122,6 +119,8 @@ export function ReactiveView({ session, referenceDays = 14 }: { session: Session
 
       {loading && <p className="empty rx-loading" role="status"><span className="rx-spinner" aria-hidden="true" />{loading}</p>}
       <div ref={end} />
+      {/* The previous plan's check-in sits below this run; the plan started in this run waits for the next one. */}
+      <CheckIns session={session} refreshKey={state.phase} journey="reactive" exclude={state.sessionId} />
     </section>
   </div>
 }

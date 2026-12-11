@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { write, type Session } from '../api'
+import type { TimingReason } from './preferences'
 import type { ItemStatus, Phase } from '../reactive/reactiveState'
 import type {
-  Answer, DetectedPreference, PlanItem, ScheduleAlternativesResponse, ScheduleQuestion,
+  Answer, PlanItem, ScheduleAlternativesResponse, ScheduleQuestion,
   ScheduleQuestionsResponse, Source,
 } from '../reactive/types'
 
@@ -18,7 +19,8 @@ const message = (problem: unknown, fallback: string) => (problem instanceof Erro
  *   j) everything fits -> `onStartPlan` (the journey ends),
  *   k) anything doesn't -> a) b) COM-B questions about why, under those items,
  *   c) d) answers -> new times replace those items (`onReplace`), back to e).
- * Preferences found in the answers are offered once, after the plan is confirmed.
+ * Reasons about timing are collected across rounds and asked about once, after the plan is
+ * confirmed ("Does any of this come up a lot?").
  */
 export function useScheduleLoop({ journey, session, sessionId, items, status, onReplace, onStartPlan, onSafety, onProblem }: {
   journey: 'reactive' | 'proactive'
@@ -35,11 +37,11 @@ export function useScheduleLoop({ journey, session, sessionId, items, status, on
   const [round, setRound] = useState<Round | null>(null)
   const [answers, setAnswers] = useState<Record<string, Answer>>({})
   const [roundsDone, setRoundsDone] = useState(0)
-  const [preferences, setPreferences] = useState<DetectedPreference[]>([])
+  const [timingReasons, setTimingReasons] = useState<TimingReason[]>([])
 
   // A new check-in or look-ahead starts a fresh loop.
   useEffect(() => {
-    setPhase('idle'); setRound(null); setAnswers({}); setRoundsDone(0); setPreferences([])
+    setPhase('idle'); setRound(null); setAnswers({}); setRoundsDone(0); setTimingReasons([])
   }, [sessionId])
 
   const undecided = items.filter(item => (status[item.id] ?? 'pending') === 'pending').length
@@ -83,10 +85,11 @@ export function useScheduleLoop({ journey, session, sessionId, items, status, on
       if (res.status === 'safety') return onSafety(res.message)
       onReplace(res.alternatives, 'pending')
       setRoundsDone(res.round)
-      // Collected across rounds and offered once the plan is confirmed; a later answer wins.
-      setPreferences(current => [
-        ...current.filter(p => !res.detected_preferences.some(n => n.window === p.window)),
-        ...res.detected_preferences,
+      // Collected across rounds; one row per activity, part of the day and day (the latest wins).
+      const key = (r: TimingReason) => `${r.activity_label}|${r.window}|${r.weekday}`
+      setTimingReasons(current => [
+        ...current.filter(r => !res.timing_reasons.some(n => key(n) === key(r))),
+        ...res.timing_reasons,
       ])
     } catch (problem) {
       setPhase('answering')
@@ -101,7 +104,7 @@ export function useScheduleLoop({ journey, session, sessionId, items, status, on
     undecided,
     infeasible: infeasible.length,
     roundsDone,
-    preferences,
+    timingReasons,
     /** The plan card's phase while the loop is busy; otherwise the journey's own phase. */
     phaseFor: (journeyPhase: Phase): Phase => (
       phase === 'asking' ? 'round_asking' : phase === 'answering' ? 'round_answering'
@@ -111,7 +114,7 @@ export function useScheduleLoop({ journey, session, sessionId, items, status, on
     })),
     setText: (questionId: string, text: string) => setAnswers(current => (
       current[questionId] ? { ...current, [questionId]: { ...current[questionId], free_text: text } } : current)),
-    clearPreferences: () => setPreferences([]),
+    clearTimingReasons: () => setTimingReasons([]),
     continueReview,
     send,
   }

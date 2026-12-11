@@ -26,6 +26,8 @@ from .calendar import get_calendar_busy
 from .contracts import (
     CONTEXT_METRICS,
     CONTEXT_UNITS,
+    FIELDS,
+    METRICS,
     CalendarBusy,
     CalendarRange,
     DateRange,
@@ -41,11 +43,25 @@ PLAN_DAYS = 3
 MIN_RECENT_COVERAGE = 0.5
 # Relative change from the baseline (the goal if set, else "Your usual") that counts as a
 # disruption. Tune with the team.
-THRESHOLDS: dict[Metric, float] = {"steps": 0.20, "sleep": 0.10}
+# How far a routine has to move from its baseline before the check-in calls it a disruption.
+# A fraction of the baseline, except for the two clock times below.
+THRESHOLDS: dict[Metric, float] = {
+    "steps": 0.20,
+    "sleep": 0.10,
+    "active_zone_minutes": 0.25,
+    "workout_minutes": 0.35,
+    "calories_out": 0.10,
+    # Resting heart rate moves in a narrow band, so a proportional threshold that matched the
+    # others would never fire. 5% of a high-50s baseline is about 3 bpm.
+    "resting_hr": 0.05,
+}
+# Bedtime and wake time are minutes after midnight, so a proportional threshold is meaningless:
+# going to bed an hour later than an 11:40 PM baseline is a 4% change. Minutes of shift instead.
+SHIFT_THRESHOLDS: dict[Metric, int] = {"bedtime": 45, "wake_time": 45}
 ACTIVE_HOURS = (8, 20)
 MIN_GAP_MINUTES = 30
 LEAD_MINUTES = 60  # don't suggest something that starts in the next hour
-MAX_QUESTIONS = 2
+MAX_QUESTIONS = 3
 MAX_ITEM_MINUTES = 60
 
 ID = r"^[a-z][a-z0-9_]{0,31}$"
@@ -281,8 +297,8 @@ def free_gaps(calendar: dict, tz: str, after: dt.datetime) -> list[dict[str, str
 
 
 def compare_metric(metric: Metric, days: list[dict], reference: dict, n_days: int) -> dict:
-    key = "steps" if metric == "steps" else "sleep_minutes"
-    values = [day[key] for day in days]
+    key = FIELDS[metric]
+    values = [day.get(key) for day in days]
     usable = [value for value in values if value is not None]  # missing is never zero
     usual, goal = reference["usual"], reference["goal"]
     # A goal the student set on the dashboard is what they want to be measured against;
@@ -297,6 +313,11 @@ def compare_metric(metric: Metric, days: list[dict], reference: dict, n_days: in
     else:
         status = "compared"
     change = round((recent - baseline) / baseline, 3) if status == "compared" and baseline else None
+    shift = round(recent - baseline) if status == "compared" and recent is not None else None
+    if metric in SHIFT_THRESHOLDS:
+        flagged = shift is not None and abs(shift) >= SHIFT_THRESHOLDS[metric]
+    else:
+        flagged = change is not None and abs(change) >= THRESHOLDS[metric]
     return {
         "metric": metric,
         "unit": reference["unit"],
@@ -306,14 +327,15 @@ def compare_metric(metric: Metric, days: list[dict], reference: dict, n_days: in
         "baseline": baseline,
         "basis": basis,
         "change": change,
-        "direction": None if change is None else ("lower" if change < 0 else "higher"),
-        "flagged": change is not None and abs(change) >= THRESHOLDS[metric],
+        "shift": shift,
+        "direction": None if shift is None else ("lower" if shift < 0 else "higher"),
+        "flagged": flagged,
         "status": status,
         "usable_days": len(usable),
         "total_days": n_days,
         "required_days": needed,
         "source_status": reference["source_status"],
-        "daily": [{"date": day["date"], "value": day[key]} for day in days],
+        "daily": [{"date": day["date"], "value": day.get(key)} for day in days],
         "evidence_id": f"cmp_{metric}",
     }
 
@@ -498,11 +520,11 @@ def _add_history(
         user, DateRange(start_date=start, end_date=clock.today), clock.today, clock.mode, scenario
     )["days"]
     for comparison in comparisons:
-        key = "steps" if comparison["metric"] == "steps" else "sleep_minutes"
+        key = FIELDS[comparison["metric"]]
         comparison["history"] = [
             {
                 "date": day["date"],
-                "value": day[key],
+                "value": day.get(key),
                 "period": "usual" if dt.date.fromisoformat(day["date"]) < usual_end
                 else "recent" if dt.date.fromisoformat(day["date"]) >= recent_start
                 else "between",
@@ -577,7 +599,9 @@ def diagnose(user: str, body: DiagnoseInput, clock: Clock, agent: ReactiveAgent)
     )
     snapshot = read_health(user, window, clock.today, clock.mode, body.health_scenario)
     refs = {item["metric"]: item for item in reference["metrics"]}
-    comparisons = [compare_metric(m, snapshot["days"], refs[m], n) for m in ("steps", "sleep")]
+    comparisons = [
+        compare_metric(m, snapshot["days"], refs[m], n) for m in METRICS if m in refs
+    ]
     history = _add_history(user, comparisons, reference, clock, body.health_scenario)
     context_measures = compare_context(history, reference, window, n)
     result: dict[str, Any] = {

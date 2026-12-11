@@ -3,10 +3,11 @@ import { formatDate, offsetDate, type BusyCategory } from '../api'
 import { formatMinutes, localHours } from '../reactive/format'
 import type { BusyBlock, GroupedCalendar } from '../reactive/types'
 import type { Baseline, DayLoad, Signals } from './types'
+import { LABELS, formatReading } from '../metrics'
 
 const FIRST_HOUR = 8
 const LAST_HOUR = 22
-const LABELS = { steps: 'steps', sleep: 'sleep' }
+
 
 /**
  * The kinds of commitment the strip colours, in a fixed order. Six is the ceiling — past about
@@ -129,10 +130,8 @@ export function LoadCard({ window, load, signals, calendar, baselines }: {
 
           {known.length > 0 && <p className="muted small">
             Measured against {known.map(item =>
-              `your ${item.basis} ${item.unit === 'minutes'
-                ? formatMinutes(item.baseline as number)
-                : Math.round(item.baseline as number).toLocaleString()} ${LABELS[item.metric]}`
-            ).join(' and ')}.
+              `your ${item.basis} ${formatReading(item.baseline as number, item.unit)} ${LABELS[item.metric].toLowerCase()}`
+            ).join(', ')}.
           </p>}
           <p className="muted small">
             Blocks sit where they fall between 8 AM and 10 PM{present.length > 0 ? ', coloured by what kind of commitment they are' : ''}.

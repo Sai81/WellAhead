@@ -1,4 +1,5 @@
 import { formatDate, offsetDate } from '../api'
+import { formatReading } from '../metrics'
 import type { Comparison, PlanItem } from './types'
 
 export function formatMinutes(minutes: number): string {
@@ -10,10 +11,18 @@ export function formatMinutes(minutes: number): string {
 
 export function formatValue(item: Comparison, value: number | null): string {
   if (value === null) return '—'
-  return item.unit === 'minutes' ? formatMinutes(value) : Math.round(value).toLocaleString()
+  return formatReading(value, item.unit)
 }
 
 export function formatChange(item: Comparison): string {
+  // Clock times are reported as the shift itself: "45 min later" says what moved, where a
+  // percentage of minutes-after-midnight would be both tiny and meaningless.
+  if (item.unit === 'clock_minutes') {
+    if (item.shift === null || item.shift === undefined) return ''
+    const minutes = Math.abs(Math.round(item.shift))
+    return minutes === 0 ? 'About the same'
+      : `${formatMinutes(minutes)} ${item.direction === 'higher' ? 'later' : 'earlier'}`
+  }
   if (item.change === null) return ''
   const percent = Math.round(Math.abs(item.change) * 100)
   return percent === 0 ? 'About the same' : `${percent}% ${item.direction}`

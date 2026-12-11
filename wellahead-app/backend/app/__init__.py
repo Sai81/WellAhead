@@ -294,7 +294,9 @@ def create_app(overrides: dict | None = None) -> Flask:
             g.user_id, today(), mode=g.mode, scenario=scenario, reference_days=days
         )
 
-    @app.route("/api/v1/goals/<any(steps,sleep):metric>", methods=["PUT", "DELETE"])
+    # Every routine takes a goal now, so the converter lists all eight. Flask matches the
+    # name exactly, which keeps an unknown metric a 404 rather than a database error.
+    @app.route("/api/v1/goals/<any(steps,sleep,bedtime,wake_time,active_zone_minutes,resting_hr,workout_minutes,calories_out):metric>", methods=["PUT", "DELETE"])
     def goal(metric):
         if not g.user_id:
             return api_error("not_connected", "Connect Google to save a goal.", 401)

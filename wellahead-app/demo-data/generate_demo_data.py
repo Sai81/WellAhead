@@ -333,6 +333,7 @@ def build_health(shift: dt.timedelta) -> list[dict]:
                 "bedtime": bedtime(sleep),
                 "wake_time": wake_time(sleep),
                 "active_zone_minutes": active_zone_minutes(steps),
+                "workout_minutes": workout_minutes(day, steps),
                 "note": health_note(day),
             }
         )
@@ -372,6 +373,22 @@ def wake_time(sleep: int | None) -> int | None:
 def active_zone_minutes(steps: int | None) -> int | None:
     """Heart-rate-zone minutes track the brisk part of the day's walking."""
     return None if steps is None else max(0, (steps - 3_000) // 220)
+
+
+def workout_minutes(day: dt.date, steps: int | None) -> int | None:
+    """Minutes of exercise on the calendar that day.
+
+    Read off the same table the calendar is built from, so the two never disagree: when the
+    jogging disappears over Thanksgiving and again during the cold, the workout routine drops
+    with it. A day the tracker missed reports nothing rather than zero.
+    """
+    if steps is None:
+        return None
+    return sum(
+        (end_h * 60 + end_m) - (start_h * 60 + start_m)
+        for start_h, start_m, end_h, end_m, _title, category in events_for(day, ahead=False)
+        if category == "exercise"
+    )
 
 
 def calories_out(steps: int | None) -> int | None:
@@ -441,7 +458,8 @@ def write_health_csv(path: Path, rows: list[dict]) -> None:
     with path.open("w", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(
-            ["date", "weekday", "steps", "sleep_minutes", "resting_hr", "calories_out", "note"]
+            ["date", "weekday", "steps", "sleep_minutes", "bedtime", "wake_time",
+             "active_zone_minutes", "resting_hr", "workout_minutes", "calories_out", "note"]
         )
         for row in rows:
             writer.writerow(
@@ -450,7 +468,11 @@ def write_health_csv(path: Path, rows: list[dict]) -> None:
                     row["date"].strftime("%a"),
                     "" if row["steps"] is None else row["steps"],
                     "" if row["sleep_minutes"] is None else row["sleep_minutes"],
+                    "" if row["bedtime"] is None else row["bedtime"],
+                    "" if row["wake_time"] is None else row["wake_time"],
+                    "" if row["active_zone_minutes"] is None else row["active_zone_minutes"],
                     "" if row["resting_hr"] is None else row["resting_hr"],
+                    "" if row["workout_minutes"] is None else row["workout_minutes"],
                     "" if row["calories_out"] is None else row["calories_out"],
                     row["note"],
                 ]
@@ -546,11 +568,12 @@ def health_payload(rows: list[dict], shift: dt.timedelta) -> dict:
             "date": r["date"].isoformat(),
             "steps": r["steps"],
             "sleep_minutes": r["sleep_minutes"],
-            # Context measures: charted and shown to the agent, never used to flag a change.
-            "bedtime": r["bedtime"],
+                "bedtime": r["bedtime"],
             "wake_time": r["wake_time"],
             "active_zone_minutes": r["active_zone_minutes"],
             "resting_hr": r["resting_hr"],
+            "workout_minutes": r["workout_minutes"],
+            "calories_out": r["calories_out"],
         }
         for r in rows
     ]
@@ -558,7 +581,11 @@ def health_payload(rows: list[dict], shift: dt.timedelta) -> dict:
         "mode": "demo",
         "start_date": (HEALTH_START + shift).isoformat(),
         "end_date": (TODAY + dt.timedelta(days=1) + shift).isoformat(),
-        "units": {"steps": "steps", "sleep": "minutes"},
+        "units": {
+            "steps": "steps", "sleep": "minutes", "bedtime": "clock_minutes",
+            "wake_time": "clock_minutes", "active_zone_minutes": "minutes",
+            "resting_hr": "bpm", "workout_minutes": "minutes", "calories_out": "kcal",
+        },
         "days": days,
         "streams": {
             "steps": {

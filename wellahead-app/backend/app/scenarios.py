@@ -15,7 +15,17 @@ import datetime as dt
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
-from .contracts import UNITS, BusyInterval, CalendarBusy, CalendarRange, DateRange, HealthDays
+from .contracts import (
+    CONTEXT_METRICS,
+    FIELDS,
+    METRICS,
+    UNITS,
+    BusyInterval,
+    CalendarBusy,
+    CalendarRange,
+    DateRange,
+    HealthDays,
+)
 
 DISRUPTED_AGES = range(1, 6)  # the five completed days before today
 
@@ -125,21 +135,35 @@ def _routine_day(day: dt.date) -> dict[str, int]:
         "wake_time": bedtime + sleep + 20 - 1440,
         "active_zone_minutes": (42 if jog else 18) + _wobble(day, 4),
         "resting_hr": 58 + _wobble(day, 1),
+        # The jogging days are the workout days, so this routine and the calendar agree.
+        "workout_minutes": 45 if jog else 0,
+        # Recomputed from the scenario's final step count in day_values, since several
+        # scenarios move steps after this baseline day is built.
+        "calories_out": 0,
     }
+
+
+def _with_calories(values: dict[str, int | None]) -> dict[str, int | None]:
+    """Calories track the day's steps, so a scenario that moves steps moves these with it."""
+    steps = values.get("steps")
+    values["calories_out"] = None if steps is None else 1600 + steps // 18
+    return values
 
 
 def day_values(scenario: str, day: dt.date, today: dt.date) -> dict[str, int | None]:
     values: dict[str, int | None] = dict(_routine_day(day))
     age = (today - day).days
     if age not in DISRUPTED_AGES:
-        return values
+        return _with_calories(values)
     i = 5 - age  # 0 on the first disrupted day
     if scenario == "exam_crunch":
+        values["workout_minutes"] = 0
         values["sleep_minutes"] = (330, 300, 345, 315, 380)[i]
         values["bedtime"] = (1530, 1575, 1600, 1545, 1500)[i]  # 1:30 AM to 2:40 AM
         values["steps"] = int(values["steps"] * 0.92)
         values["active_zone_minutes"] = 9 + i
     elif scenario == "packed_week":
+        values["workout_minutes"] = 0
         values["steps"] = (4300, 4700, 3900, 4500, 5100)[i]
         values["active_zone_minutes"] = (6, 4, 8, 5, 7)[i]
     elif scenario == "watch_off":
@@ -148,6 +172,7 @@ def day_values(scenario: str, day: dt.date, today: dt.date) -> dict[str, int | N
         values["steps"] = (1900, 0, 0, 0, 2300)[i]
         values["active_zone_minutes"] = 2
     elif scenario == "unwell":
+        values["workout_minutes"] = 0
         values["steps"] = (2600, 2100, 3000, 3400, 4200)[i]
         values["sleep_minutes"] = (560, 590, 545, 520, 500)[i]
         values["bedtime"] = 1350 + i * 10  # earlier nights
@@ -155,12 +180,12 @@ def day_values(scenario: str, day: dt.date, today: dt.date) -> dict[str, int | N
         values["resting_hr"] = (63, 65, 64, 62, 61)[i]
     elif scenario == "late_nights":
         values["sleep_minutes"] = (365, 350, 375, 345, 420)[i]
+        values["workout_minutes"] = 0
         values["bedtime"] = (1545, 1575, 1530, 1590, 1440)[i]
         values["steps"] = values["steps"] + 900
     if values["sleep_minutes"] is not None and values["bedtime"] is not None:
         values["wake_time"] = values["bedtime"] + values["sleep_minutes"] + 20 - 1440
-    return values
-
+    return _with_calories(values)
 
 def day_blocks(scenario: str, day: dt.date, today: dt.date) -> list[tuple[float, float, str]]:
     """Blocks that start on `day`."""
@@ -195,10 +220,8 @@ def health_days(scenario: str, window: DateRange, today: dt.date) -> HealthDays:
         "end_date": window.end_date.isoformat(),
         "units": UNITS,
         "days": days,
-        "streams": _streams(days, (("steps", "steps"), ("sleep", "sleep_minutes"))),
-        "context_streams": _streams(
-            days, [(m, m) for m in ("bedtime", "wake_time", "active_zone_minutes", "resting_hr")]
-        ),
+        "streams": _streams(days, [(m, FIELDS[m]) for m in METRICS]),
+        "context_streams": _streams(days, [(m, FIELDS[m]) for m in CONTEXT_METRICS]),
     }
 
 

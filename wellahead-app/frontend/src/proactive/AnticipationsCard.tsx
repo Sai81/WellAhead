@@ -1,8 +1,9 @@
 import { formatDate } from '../api'
 import { dayLabel } from '../reactive/format'
 import type { Anticipation, Feedback, FeedbackOption } from './types'
+import { LABELS } from '../metrics'
 
-const LABELS = { steps: 'Daily steps', sleep: 'Main sleep' }
+
 
 function days(item: Anticipation, today: string): string {
   const names = item.dates.map(date => dayLabel(date, today))

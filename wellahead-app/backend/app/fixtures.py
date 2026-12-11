@@ -5,6 +5,9 @@ from flask import g, has_app_context
 
 from . import demo_data, scenarios
 from .contracts import (
+    CONTEXT_METRICS,
+    FIELDS,
+    METRICS,
     UNITS,
     BusyInterval,
     CalendarBusy,
@@ -49,6 +52,10 @@ def health_days(window: DateRange, today: date, *, scenario: str = "routine") ->
             "wake_time": None if bedtime is None else bedtime + sleep + 20 - 1440,
             "active_zone_minutes": None if steps is None else steps // 250,
             "resting_hr": None if sleep is None else 58 + age % 2,
+            # Held steady on purpose: these synthetic days exist so tests can move one routine
+            # at a time, and an every-third-day workout would make a flat week look disrupted.
+            "workout_minutes": None if steps is None else 30,
+            "calories_out": None if steps is None else 1600 + steps // 18,
         })
     return {
         "mode": "demo",
@@ -57,18 +64,13 @@ def health_days(window: DateRange, today: date, *, scenario: str = "routine") ->
         "units": UNITS,
         "days": days,
         "streams": {
-            "steps": {
+            metric: {
                 "status": "ready",
-                "usable_days": sum(d["steps"] is not None for d in days),
+                "usable_days": sum(d.get(FIELDS[metric]) is not None for d in days),
                 "last_success_at": None,
                 "error_code": None,
-            },
-            "sleep": {
-                "status": "ready",
-                "usable_days": sum(d["sleep_minutes"] is not None for d in days),
-                "last_success_at": None,
-                "error_code": None,
-            },
+            }
+            for metric in METRICS
         },
         "context_streams": {
             metric: {
@@ -77,7 +79,7 @@ def health_days(window: DateRange, today: date, *, scenario: str = "routine") ->
                 "last_success_at": None,
                 "error_code": None,
             }
-            for metric in ("bedtime", "wake_time", "active_zone_minutes", "resting_hr")
+            for metric in CONTEXT_METRICS
         },
     }
 

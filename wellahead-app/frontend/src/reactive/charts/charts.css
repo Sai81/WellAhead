@@ -42,7 +42,10 @@
 .cx-ring { width: .55rem; height: .55rem; border-radius: 50%; border: 1.5px solid #8a9a91; }
 
 .cx-numbers summary { font-size: .78rem; font-weight: 650; color: var(--muted); cursor: pointer; width: fit-content; }
-.cx-numbers table { margin-top: .4rem; border-collapse: collapse; font-size: .78rem; font-variant-numeric: tabular-nums; }
+/* Ten columns once every routine shares one table, which is wider than the card on a laptop:
+   it scrolls sideways rather than squeezing the readings into two lines each. */
+.cx-numbers > div { margin-top: .4rem; overflow-x: auto; }
+.cx-numbers table { border-collapse: collapse; font-size: .78rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cx-numbers th, .cx-numbers td { padding: .2rem .7rem .2rem 0; text-align: left; border-bottom: 1px solid var(--border); }
 .cx-numbers thead th { color: var(--muted); font-weight: 650; }
 

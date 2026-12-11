@@ -4,9 +4,10 @@ import {
   WINDOWS, type Metric, type ReferenceSettings, type RoutineMetric, type Session, type Window,
 } from './api'
 import { formatMetric } from './charts'
+import { LABELS, PERIOD, UNIT_NOUN, formatReading } from './metrics'
 
-const LABELS: Record<Metric, string> = { steps: 'Daily steps', sleep: 'Main sleep' }
-const UNIT_NOUN: Record<Metric, string> = { steps: 'days', sleep: 'nights' }
+
+
 
 /** How far past the goal the meter can run, so beating a goal still reads as beating it. */
 const OVERSHOOT = 1.15
@@ -55,11 +56,11 @@ function Baseline({ item, session }: { item: RoutineMetric; session: Session }) 
     <div className="baseline-head">
       <span className={`metric-dot metric-dot--${item.metric}`} aria-hidden="true" />
       <h3>{LABELS[item.metric]}</h3>
-      <span className="muted small">{item.usable_days} {UNIT_NOUN[item.metric]}</span>
+      <span className="muted small">{item.usable_days} {PERIOD[item.metric]}</span>
     </div>
     <div className="baseline-figures">
       {item.usual === null
-        ? <p className="usual-empty">More history needed — {item.usable_days} of {item.required_days} {UNIT_NOUN[item.metric]}</p>
+        ? <p className="usual-empty">More history needed — {item.usable_days} of {item.required_days} {PERIOD[item.metric]}</p>
         : <>
             <output className="usual-value" aria-label={`Your usual ${LABELS[item.metric]}`}>
               {formatMetric(item.usual, item.unit)}
@@ -74,7 +75,7 @@ function Baseline({ item, session }: { item: RoutineMetric; session: Session }) 
     <Meter item={item} goal={savedGoal} />
     {item.source_status === 'unavailable' && <p className="warning small">Last refresh failed.</p>}
     <form className="goal-form" onSubmit={submit}>
-      <label>Goal ({item.unit})
+      <label>Goal ({UNIT_NOUN[item.unit]})
         <input type="number" step={1} min={1}
           max={item.metric === 'sleep' ? 1440 : 100000} value={value}
           onChange={event => setValue(event.target.value)} placeholder="Set a goal" required disabled={pending} />

@@ -66,10 +66,15 @@ export function CheckIns({ session, refreshKey }: { session: Session; refreshKey
   const [catalog, setCatalog] = useState<Catalog | null>(null)
 
   useEffect(() => {
+    // Starting a new check-in supersedes the last one, so its finished card is cleared rather
+    // than left sitting above the fresh results. Any run still open comes back from the server.
+    const restarted = refreshKey === 'diagnosing'
+    if (restarted) setCheckins([])
     api<{ checkins: CheckIn[] }>('/feedback/checkins')
-      // The server drops a plan once its outcomes are saved. Keep cards already on screen, so
-      // the student can still read and finish their suggestions.
+      // The server drops a plan once its outcomes are saved. Outside a restart, keep cards
+      // already on screen so the student can still read and finish their suggestions.
       .then(res => setCheckins(current => {
+        if (restarted) return res.checkins
         const latest = new Map(res.checkins.map(c => [c.session_id, c]))
         const added = res.checkins.filter(c => !current.some(old => old.session_id === c.session_id))
         return [...added, ...current.map(c => latest.get(c.session_id) ?? c)]

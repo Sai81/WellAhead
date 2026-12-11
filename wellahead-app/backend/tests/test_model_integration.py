@@ -67,7 +67,14 @@ def browser_with(tmp_path, clock):
 
 def check_in(client, headers, option="desk"):
     asked = client.post(f"{ROUTE}/diagnose", headers=headers, json={"n_days": 7}).json
-    answers = [{"question_id": q["id"], "option_id": option} for q in asked["questions"]]
+    # Each routine offers its own options, so `option` applies where it is offered and the
+    # question's own first option stands in everywhere else.
+    answers = [
+        {"question_id": q["id"],
+         "option_id": option if option in {o["id"] for o in q["options"]}
+         else q["options"][0]["id"]}
+        for q in asked["questions"]
+    ]
     planned = client.post(f"{ROUTE}/answer", headers=headers,
                           json={"session_id": asked["session_id"], "answers": answers}).json
     return asked, planned["plan"]

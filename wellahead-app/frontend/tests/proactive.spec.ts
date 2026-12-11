@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 
+// One per routine the demo week threatens: steps, sleep, Active Zone Minutes and the workout.
+const ANTICIPATED = 4
+
 async function openLookAhead(page: Page) {
   await page.goto('/')
   await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Look ahead' }).click()
@@ -18,7 +21,7 @@ test('a loaded week is explained, questioned, then planned around', async ({ pag
   await expect(ahead.getByRole('img', { name: /11h 00m booked, 1h 00m open, little room/ })).toBeVisible()
 
   const anticipations = page.getByRole('article').filter({ hasText: 'What could slip' })
-  await expect(anticipations.getByRole('group')).toHaveCount(2)
+  await expect(anticipations.getByRole('group')).toHaveCount(ANTICIPATED)
   await expect(anticipations).toContainText('leaving 1h open between 8 AM and 8 PM')
 
   const send = page.getByRole('button', { name: 'Send my view' })
@@ -47,7 +50,7 @@ test('disagreeing with every anticipation plans nothing', async ({ page }) => {
   await page.getByRole('button', { name: 'Look ahead' }).click()
   const anticipations = page.getByRole('article').filter({ hasText: 'What could slip' })
   // all() resolves immediately, so wait for the card before reading the groups out of it.
-  await expect(anticipations.getByRole('group')).toHaveCount(2)
+  await expect(anticipations.getByRole('group')).toHaveCount(ANTICIPATED)
   for (const group of await anticipations.getByRole('group').all()) {
     await group.getByRole('button', { name: 'That won’t be a problem' }).click()
   }
@@ -61,7 +64,7 @@ test('feeling unwell exits planning instead of producing a plan', async ({ page 
   await page.getByRole('button', { name: 'Look ahead' }).click()
   const anticipations = page.getByRole('article').filter({ hasText: 'What could slip' })
   // all() resolves immediately, so wait for the card before reading the groups out of it.
-  await expect(anticipations.getByRole('group')).toHaveCount(2)
+  await expect(anticipations.getByRole('group')).toHaveCount(ANTICIPATED)
   for (const group of await anticipations.getByRole('group').all()) {
     await group.getByRole('button', { name: 'I’m not feeling well right now' }).click()
   }

@@ -44,7 +44,7 @@ export function ReactiveView({ session, referenceDays = 14 }: { session: Session
     <aside className="rx-side">
       <section className="panel rx-settings" aria-labelledby="rx-checkin">
         <h2 id="rx-checkin">Routine check-in</h2>
-        <p className="muted small">Compares your recent steps and sleep with Your usual, then asks what changed before suggesting anything.</p>
+        <p className="muted small">Compares each of your recent routines with Your usual, then asks what changed before suggesting anything.</p>
         <p className="muted small rx-usual">Your usual: the average of {referenceDays} days, as on the <a href="#">dashboard</a>.</p>
         {session.assistant.mode === 'model' && <p className="rx-model-note small" role="note">
           Questions and suggestions are written with an AI model ({session.assistant.model} by {session.assistant.provider}).

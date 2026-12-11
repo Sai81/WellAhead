@@ -18,11 +18,17 @@ def choose(client, headers, scenario):
     ("scenario", "status", "flagged"),
     [
         ("steady", "no_change", set()),
-        ("exam_crunch", "questions", {"sleep"}),
-        ("packed_week", "questions", {"steps"}),
-        ("watch_off", "questions", {"steps"}),
-        ("unwell", "questions", {"steps", "sleep"}),
-        ("late_nights", "questions", {"sleep"}),
+        # Every routine can flag now, so each scenario moves the whole family its disruption
+        # touches: a late night takes bedtime with it, and a week with no room for a session
+        # takes the workout and the hard minutes.
+        ("exam_crunch", "questions",
+         {"sleep", "bedtime", "active_zone_minutes", "workout_minutes"}),
+        ("packed_week", "questions", {"steps", "active_zone_minutes", "workout_minutes"}),
+        ("watch_off", "questions", {"steps", "active_zone_minutes"}),
+        ("unwell", "questions",
+         {"steps", "sleep", "resting_hr", "active_zone_minutes", "workout_minutes",
+          "calories_out"}),
+        ("late_nights", "questions", {"sleep", "bedtime", "workout_minutes"}),
     ],
 )
 def test_each_scenario_surfaces_its_own_disruption(demo, scenario, status, flagged):
@@ -39,9 +45,12 @@ def test_scenarios_explain_themselves_in_the_calendar_and_context(demo):
     result = demo.post(DIAGNOSE, headers=headers, json={"n_days": 7}).json
     categories = {b.get("category") for d in result["past_calendar"]["days"] for b in d["busy"]}
     assert {"study", "exams"} <= categories  # categories survive grouping by day
-    bedtime = next(c for c in result["context_measures"] if c["metric"] == "bedtime")
-    assert bedtime["change"] >= 60  # falling asleep at least an hour later
-    assert "later than usual" in result["questions"][0]["text"]
+    bedtime = next(c for c in result["comparisons"] if c["metric"] == "bedtime")
+    assert bedtime["shift"] >= 60  # falling asleep at least an hour later
+    # Bedtime is its own routine now, so the late nights are its question rather than a clause
+    # tacked onto the sleep one.
+    asked = {q["id"]: q["text"] for q in result["questions"]}
+    assert "later than your usual" in asked["q_bedtime"]
     # Study blocks run past midnight on the crunch nights, so those are the late ones named,
     # ahead of an ordinary evening that finished at 8 or 9 PM.
     today = date.fromisoformat(demo.get("/api/v1/session").json["today"])
@@ -94,16 +103,24 @@ def test_the_usual_window_choice_reaches_both_journeys(demo, days):
                      json={"n_days": 7, "reference_days": 10}).status_code == 400
 
 
-def test_context_measures_are_charted_but_never_flag_a_check_in(demo):
+def test_every_fitbit_reading_is_a_routine_of_its_own(demo):
+    """What used to be read-only "context measures" are full routines: compared, charted and
+    able to raise a question. Resting heart rate is the one that needs watching, so it is the
+    one asserted here: it may report the number, never what the number means."""
     headers = csrf_headers(demo)
     choose(demo, headers, "unwell")
     result = demo.post(DIAGNOSE, headers=headers, json={"n_days": 7}).json
-    measures = {c["metric"]: c for c in result["context_measures"]}
-    assert set(measures) == {"bedtime", "wake_time", "active_zone_minutes", "resting_hr"}
-    assert all("flagged" not in c for c in measures.values())
-    assert measures["resting_hr"]["change"] > 0
-    assert measures["active_zone_minutes"]["history"][-1]["period"] == "recent"
-    assert not any("heart" in q["text"].lower() for q in result["questions"])
+    routines = {c["metric"]: c for c in result["comparisons"]}
+    assert {"bedtime", "wake_time", "active_zone_minutes", "resting_hr"} <= set(routines)
+    assert routines["resting_hr"]["flagged"] and routines["resting_hr"]["change"] > 0
+    assert routines["active_zone_minutes"]["history"][-1]["period"] == "recent"
+    assert result["context_measures"] == []  # the old read-only path carries nothing now
+    hr_questions = [q for q in result["questions"] if q["id"] == "q_resting_hr"]
+    for question in hr_questions:
+        assert "rate" in question["text"].lower()
+        # It reports the reading and asks what was different; it never names a cause.
+        assert not any(word in question["text"].lower()
+                       for word in ("illness", "infection", "fever", "symptom", "condition"))
 
 
 def test_scenario_values_are_repeatable():

@@ -2,7 +2,16 @@ from datetime import date, timedelta
 from statistics import fmean
 
 from . import fixtures, health
-from .contracts import UNITS, DateRange, Metric, Mode, ReferenceSettings, RoutineMetric
+from .contracts import (
+    FIELDS,
+    METRICS,
+    UNITS,
+    DateRange,
+    Metric,
+    Mode,
+    ReferenceSettings,
+    RoutineMetric,
+)
 from .db import transaction
 from .google_connection import database
 
@@ -43,11 +52,14 @@ def baseline_settings(
             db.execute("SELECT metric, value FROM goals WHERE user_id = ?", (user_id,)).fetchall()
         )
     results: list[RoutineMetric] = []
-    for metric, raw_values in (
-        ("steps", [day["steps"] for day in snapshot["days"]]),
-        ("sleep", [day["sleep_minutes"] for day in snapshot["days"]]),
-    ):
-        values = [value for value in raw_values if value is not None]
+    missing = {"status": "not_fetched", "usable_days": 0, "last_success_at": None}
+    for metric in METRICS:
+        field = FIELDS[metric]
+        values = [
+            day[field] for day in snapshot["days"]
+            if day.get(field) is not None  # a metric the source lacks is absent, never zero
+        ]
+        stream = snapshot["streams"].get(metric, missing)
         results.append(
             {
                 "metric": metric,
@@ -56,8 +68,8 @@ def baseline_settings(
                 "goal": goals.get(metric),
                 "usable_days": len(values),
                 "required_days": needed,
-                "source_status": snapshot["streams"][metric]["status"],
-                "last_success_at": snapshot["streams"][metric]["last_success_at"],
+                "source_status": stream["status"],
+                "last_success_at": stream["last_success_at"],
             }
         )
     return {

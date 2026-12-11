@@ -2,6 +2,8 @@ import { formatDate } from '../../api'
 import { formatMinutes, localHours } from '../format'
 import type { Comparison, DayBusy } from '../types'
 import { ColumnChart, NumbersTable, type Column } from './ColumnChart'
+import { LABELS, formatReading } from '../../metrics'
+import type { Unit } from '../../api'
 
 const DAY_START = 8 // "waking day" for the booked-time meter: 8 AM–8 PM, as in the plan's open gaps
 const DAY_END = 20
@@ -17,6 +19,14 @@ function bookedInDay(day: DayBusy): number {
 }
 
 const average = (values: number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
+
+/** Axis ticks are shorter than a full reading: an hour mark, a thousands mark, or the number. */
+function tickFor(value: number, unit: Unit): string {
+  if (unit === 'minutes' || unit === 'clock_minutes') return `${Math.round(value / 60)}h`
+  if (unit === 'steps' || unit === 'kcal') return `${Math.round(value / 100) / 10}k`
+  return String(Math.round(value))
+}
+
 
 export function CalendarInsights({ days, comparisons }: { days: DayBusy[]; comparisons: Comparison[] }) {
   const booked = days.reduce((total, day) => total + bookedInDay(day), 0)
@@ -34,11 +44,11 @@ export function CalendarInsights({ days, comparisons }: { days: DayBusy[]; compa
       tick: (v: number) => `${Math.round(v / 60)}h`,
     },
     ...comparisons.filter(c => c.daily.length === days.length).map(c => ({
-      name: c.metric === 'steps' ? 'Steps' : 'Sleep',
+      name: LABELS[c.metric],
       unit: c.unit,
       values: c.daily,
-      show: (v: number) => c.unit === 'minutes' ? formatMinutes(v) : Math.round(v).toLocaleString(),
-      tick: (v: number) => c.unit === 'minutes' ? `${Math.round(v / 60)}h` : `${Math.round(v / 100) / 10}k`,
+      show: (v: number) => formatReading(v, c.unit),
+      tick: (v: number) => tickFor(v, c.unit),
     })),
   ]
 
@@ -80,8 +90,8 @@ export function CalendarInsights({ days, comparisons }: { days: DayBusy[]; compa
       </section>
     </div>
 
-    {rows.length > 1 && <section className="cx-section" aria-label="Busy time, steps and sleep for each day">
-      <h3>Busy time next to your steps and sleep</h3>
+    {rows.length > 1 && <section className="cx-section" aria-label="Busy time beside every routine, day by day">
+      <h3>Busy time next to each routine</h3>
       <p className="muted small">
         Each row has its own scale. {busyDates.size > 0
           ? <>Days with 4h or more booked are highlighted in every row.</>
@@ -108,7 +118,7 @@ export function CalendarInsights({ days, comparisons }: { days: DayBusy[]; compa
           </div>
         })}
       </div>
-      <NumbersTable caption="Busy time, steps and sleep each day"
+      <NumbersTable caption="Busy time and every routine, day by day"
         headers={['Day', ...rows.map(r => r.name)]}
         rows={days.map((day, i) => [
           formatDate(day.date, { weekday: 'short', month: 'short', day: 'numeric' }),

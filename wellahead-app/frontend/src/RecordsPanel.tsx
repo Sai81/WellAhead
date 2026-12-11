@@ -1,11 +1,15 @@
 import { useState } from 'react'
-import { formatDate, WINDOWS, type HealthDays, type Metric, type Window } from './api'
+import { formatDate, WINDOWS, type HealthDays, type Metric, type Unit, type Window } from './api'
 import { formatMetric, path, series } from './charts'
+import { FIELD, LABELS, METRIC_ORDER, formatMinutes } from './metrics'
 
-const METRICS: { id: Metric; name: string; value: (day: HealthDays['days'][number]) => number | null }[] = [
-  { id: 'steps', name: 'Steps', value: day => day.steps },
-  { id: 'sleep', name: 'Sleep', value: day => day.sleep_minutes },
-]
+/** Every routine, in the shared order. The panel scrolls, so the list isn't capped here. */
+const METRICS: { id: Metric; name: string; value: (day: HealthDays['days'][number]) => number | null }[] =
+  METRIC_ORDER.map(id => ({
+    id,
+    name: LABELS[id],
+    value: day => (day as unknown as Record<string, number | null | undefined>)[FIELD[id]] ?? null,
+  }))
 
 const SIZE = { width: 760, height: 104, pad: 14 }
 
@@ -15,14 +19,26 @@ function average(values: (number | null)[]): number | null {
 }
 
 function Trend({ name, metric, values, dates, unit }: {
-  name: string; metric: Metric; values: (number | null)[]; dates: string[]; unit: 'steps' | 'minutes'
+  name: string; metric: Metric; values: (number | null)[]; dates: string[]; unit: Unit
 }) {
   const usual = average(values)
   const { runs, gaps, usualY } = series(values, usual, SIZE)
   const latest = [...values].reverse().find(value => value !== null) ?? null
+  // A clock time reads as a shift, not a percentage: waking an hour later than a 7:27 AM
+  // baseline is "+13%", which says nothing. Everything else keeps the percentage.
+  const clock = unit === 'clock_minutes'
+  const moved = usual !== null && latest !== null ? latest - usual : null
   const change = usual !== null && latest !== null && usual !== 0
     ? ((latest - usual) / usual) * 100
     : null
+  // `change` is null whenever the baseline is zero — a week with no workouts at all, say —
+  // and a percentage of zero means nothing, so that case shows no delta rather than dividing.
+  const delta = clock
+    ? (moved === null ? null
+      : Math.round(moved) === 0 ? 'about the same'
+      : `${formatMinutes(moved)} ${moved < 0 ? 'earlier' : 'later'}`)
+    : (change === null ? null : `${change >= 0 ? '+' : ''}${change.toFixed(0)}% latest`)
+  const strong = clock ? Math.abs(moved ?? 0) >= 45 : Math.abs(change ?? 0) >= 10
   const missing = values.filter(value => value === null).length
 
   return <article className="trend" aria-label={name}>
@@ -30,8 +46,8 @@ function Trend({ name, metric, values, dates, unit }: {
       <span className={`metric-dot metric-dot--${metric}`} aria-hidden="true" />
       <h3>{name}</h3>
       {usual !== null && <span className="muted small">usual {formatMetric(usual, unit)}</span>}
-      {change !== null && <span className={`trend-delta${Math.abs(change) >= 10 ? (change < 0 ? ' is-down' : ' is-up') : ''}`}>
-        {change >= 0 ? '+' : ''}{change.toFixed(0)}% latest
+      {delta !== null && <span className={`trend-delta${strong ? ((moved ?? 0) < 0 ? ' is-down' : ' is-up') : ''}`}>
+        {delta}
       </span>}
     </div>
     {runs.length === 0
@@ -80,9 +96,9 @@ export function RecordsPanel({ health, timezone, loadFailed }: {
     {!health && <p className="empty" role="status">{loadFailed ? 'Records could not be loaded.' : 'Loading records…'}</p>}
 
     {health && <>
-      {METRICS.filter(metric => health.streams[metric.id].status === 'unavailable').map(metric =>
+      {METRICS.filter(metric => health.streams[metric.id]?.status === 'unavailable').map(metric =>
         <p key={metric.id} className="warning small" role="status">
-          {metric.name} refresh failed ({health.streams[metric.id].error_code}).
+          {metric.name} refresh failed ({health.streams[metric.id]?.error_code}).
         </p>,
       )}
       <div className="trend-scroll" tabIndex={0} role="region" aria-label="Daily trends">
@@ -93,7 +109,7 @@ export function RecordsPanel({ health, timezone, loadFailed }: {
       {health.mode === 'live' && <details className="sync-details">
         <summary>Last checked</summary>
         <ul>{METRICS.map(metric => {
-          const checked = health.streams[metric.id].last_success_at
+          const checked = health.streams[metric.id]?.last_success_at
           return <li key={metric.id}>{metric.name} <span>{checked ? timestamp.format(new Date(checked)) : 'No successful fetch'}</span></li>
         })}</ul>
       </details>}

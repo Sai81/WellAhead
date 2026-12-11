@@ -9,7 +9,13 @@
     "end_date": "2026-12-11",
     "units": {
       "steps": "steps",
-      "sleep": "minutes"
+      "sleep": "minutes",
+      "bedtime": "clock_minutes",
+      "wake_time": "clock_minutes",
+      "active_zone_minutes": "minutes",
+      "resting_hr": "bpm",
+      "workout_minutes": "minutes",
+      "calories_out": "kcal"
     },
     "days": [
       {
@@ -19,7 +25,9 @@
         "bedtime": 1410,
         "wake_time": 440,
         "active_zone_minutes": 28,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 60,
+        "calories_out": 2040
       },
       {
         "date": "2026-10-23",
@@ -28,7 +36,9 @@
         "bedtime": 1420,
         "wake_time": 440,
         "active_zone_minutes": 35,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 45,
+        "calories_out": 2100
       },
       {
         "date": "2026-10-24",
@@ -37,7 +47,9 @@
         "bedtime": 1400,
         "wake_time": 455,
         "active_zone_minutes": 22,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 1980
       },
       {
         "date": "2026-10-25",
@@ -46,7 +58,9 @@
         "bedtime": 1400,
         "wake_time": 445,
         "active_zone_minutes": 15,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 1920
       },
       {
         "date": "2026-10-26",
@@ -55,7 +69,9 @@
         "bedtime": 1425,
         "wake_time": 435,
         "active_zone_minutes": 34,
-        "resting_hr": 58
+        "resting_hr": 58,
+        "workout_minutes": 45,
+        "calories_out": 2095
       },
       {
         "date": "2026-10-27",
@@ -64,7 +80,9 @@
         "bedtime": 1415,
         "wake_time": 440,
         "active_zone_minutes": 26,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 2025
       },
       {
         "date": "2026-10-28",
@@ -73,7 +91,9 @@
         "bedtime": 1420,
         "wake_time": 435,
         "active_zone_minutes": 36,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 45,
+        "calories_out": 2115
       },
       {
         "date": "2026-10-29",
@@ -82,7 +102,9 @@
         "bedtime": 1420,
         "wake_time": 440,
         "active_zone_minutes": 28,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 60,
+        "calories_out": 2035
       },
       {
         "date": "2026-10-30",
@@ -91,7 +113,9 @@
         "bedtime": 1430,
         "wake_time": 435,
         "active_zone_minutes": 35,
-        "resting_hr": 58
+        "resting_hr": 58,
+        "workout_minutes": 45,
+        "calories_out": 2105
       },
       {
         "date": "2026-10-31",
@@ -100,7 +124,9 @@
         "bedtime": 1390,
         "wake_time": 455,
         "active_zone_minutes": 22,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 1980
       },
       {
         "date": "2026-11-01",
@@ -109,7 +135,9 @@
         "bedtime": 1400,
         "wake_time": 445,
         "active_zone_minutes": 13,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 1900
       },
       {
         "date": "2026-11-02",
@@ -118,7 +146,9 @@
         "bedtime": null,
         "wake_time": null,
         "active_zone_minutes": null,
-        "resting_hr": null
+        "resting_hr": null,
+        "workout_minutes": null,
+        "calories_out": null
       },
       {
         "date": "2026-11-03",
@@ -127,7 +157,9 @@
         "bedtime": 1410,
         "wake_time": 445,
         "active_zone_minutes": 27,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 2030
       },
       {
         "date": "2026-11-04",
@@ -136,7 +168,9 @@
         "bedtime": 1415,
         "wake_time": 440,
         "active_zone_minutes": 32,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 45,
+        "calories_out": 2075
       },
       {
         "date": "2026-11-05",
@@ -145,7 +179,9 @@
         "bedtime": 1410,
         "wake_time": 445,
         "active_zone_minutes": 29,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 60,
+        "calories_out": 2045
       },
       {
         "date": "2026-11-06",
@@ -154,7 +190,9 @@
         "bedtime": 1420,
         "wake_time": 440,
         "active_zone_minutes": 34,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 45,
+        "calories_out": 2090
       },
       {
         "date": "2026-11-07",
@@ -163,7 +201,9 @@
         "bedtime": 1390,
         "wake_time": 455,
         "active_zone_minutes": 22,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 1985
       },
       {
         "date": "2026-11-08",
@@ -172,7 +212,9 @@
         "bedtime": 1400,
         "wake_time": 450,
         "active_zone_minutes": 15,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 1915
       },
       {
         "date": "2026-11-09",
@@ -181,7 +223,9 @@
         "bedtime": 1420,
         "wake_time": 440,
         "active_zone_minutes": 32,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 45,
+        "calories_out": 2080
       },
       {
         "date": "2026-11-10",
@@ -190,7 +234,9 @@
         "bedtime": 1415,
         "wake_time": 440,
         "active_zone_minutes": 27,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 2030
       },
       {
         "date": "2026-11-11",
@@ -199,7 +245,9 @@
         "bedtime": 1425,
         "wake_time": 435,
         "active_zone_minutes": 33,
-        "resting_hr": 58
+        "resting_hr": 58,
+        "workout_minutes": 45,
+        "calories_out": 2085
       },
       {
         "date": "2026-11-12",
@@ -208,7 +256,9 @@
         "bedtime": 1415,
         "wake_time": 440,
         "active_zone_minutes": 26,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 60,
+        "calories_out": 2025
       },
       {
         "date": "2026-11-13",
@@ -217,7 +267,9 @@
         "bedtime": 1425,
         "wake_time": 435,
         "active_zone_minutes": 38,
-        "resting_hr": 58
+        "resting_hr": 58,
+        "workout_minutes": 45,
+        "calories_out": 2130
       },
       {
         "date": "2026-11-14",
@@ -226,7 +278,9 @@
         "bedtime": 1400,
         "wake_time": 450,
         "active_zone_minutes": 20,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 1970
       },
       {
         "date": "2026-11-15",
@@ -235,7 +289,9 @@
         "bedtime": 1410,
         "wake_time": 445,
         "active_zone_minutes": 14,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 1910
       },
       {
         "date": "2026-11-16",
@@ -244,7 +300,9 @@
         "bedtime": 1420,
         "wake_time": 440,
         "active_zone_minutes": 35,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 45,
+        "calories_out": 2105
       },
       {
         "date": "2026-11-17",
@@ -253,7 +311,9 @@
         "bedtime": 1505,
         "wake_time": 415,
         "active_zone_minutes": 19,
-        "resting_hr": 63
+        "resting_hr": 63,
+        "workout_minutes": 0,
+        "calories_out": 1955
       },
       {
         "date": "2026-11-18",
@@ -262,7 +322,9 @@
         "bedtime": 1640,
         "wake_time": 385,
         "active_zone_minutes": 29,
-        "resting_hr": 71
+        "resting_hr": 71,
+        "workout_minutes": 0,
+        "calories_out": 2045
       },
       {
         "date": "2026-11-19",
@@ -271,7 +333,9 @@
         "bedtime": 1365,
         "wake_time": 485,
         "active_zone_minutes": 5,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 1820
       },
       {
         "date": "2026-11-20",
@@ -280,7 +344,9 @@
         "bedtime": 1400,
         "wake_time": 445,
         "active_zone_minutes": 30,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 45,
+        "calories_out": 2060
       },
       {
         "date": "2026-11-21",
@@ -289,7 +355,9 @@
         "bedtime": 1395,
         "wake_time": 455,
         "active_zone_minutes": 23,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 90,
+        "calories_out": 1990
       },
       {
         "date": "2026-11-22",
@@ -298,7 +366,9 @@
         "bedtime": null,
         "wake_time": null,
         "active_zone_minutes": null,
-        "resting_hr": null
+        "resting_hr": null,
+        "workout_minutes": null,
+        "calories_out": null
       },
       {
         "date": "2026-11-23",
@@ -307,7 +377,9 @@
         "bedtime": 1410,
         "wake_time": 440,
         "active_zone_minutes": 34,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 45,
+        "calories_out": 2090
       },
       {
         "date": "2026-11-24",
@@ -316,7 +388,9 @@
         "bedtime": 1420,
         "wake_time": 440,
         "active_zone_minutes": 27,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 2030
       },
       {
         "date": "2026-11-25",
@@ -325,7 +399,9 @@
         "bedtime": 1450,
         "wake_time": 430,
         "active_zone_minutes": 10,
-        "resting_hr": 59
+        "resting_hr": 59,
+        "workout_minutes": 0,
+        "calories_out": 1870
       },
       {
         "date": "2026-11-26",
@@ -334,7 +410,9 @@
         "bedtime": 1400,
         "wake_time": 450,
         "active_zone_minutes": 15,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 1920
       },
       {
         "date": "2026-11-27",
@@ -343,7 +421,9 @@
         "bedtime": 1380,
         "wake_time": 465,
         "active_zone_minutes": 13,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 1900
       },
       {
         "date": "2026-11-28",
@@ -352,7 +432,9 @@
         "bedtime": 1395,
         "wake_time": 455,
         "active_zone_minutes": 19,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 1950
       },
       {
         "date": "2026-11-29",
@@ -361,7 +443,9 @@
         "bedtime": 1430,
         "wake_time": 435,
         "active_zone_minutes": 7,
-        "resting_hr": 58
+        "resting_hr": 58,
+        "workout_minutes": 0,
+        "calories_out": 1845
       },
       {
         "date": "2026-11-30",
@@ -370,7 +454,9 @@
         "bedtime": 1420,
         "wake_time": 435,
         "active_zone_minutes": 25,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 45,
+        "calories_out": 2015
       },
       {
         "date": "2026-12-01",
@@ -379,7 +465,9 @@
         "bedtime": 1410,
         "wake_time": 440,
         "active_zone_minutes": 27,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 2030
       },
       {
         "date": "2026-12-02",
@@ -388,7 +476,9 @@
         "bedtime": 1455,
         "wake_time": 430,
         "active_zone_minutes": 17,
-        "resting_hr": 59
+        "resting_hr": 59,
+        "workout_minutes": 0,
+        "calories_out": 1935
       },
       {
         "date": "2026-12-03",
@@ -397,7 +487,9 @@
         "bedtime": 1435,
         "wake_time": 435,
         "active_zone_minutes": null,
-        "resting_hr": 58
+        "resting_hr": 58,
+        "workout_minutes": null,
+        "calories_out": null
       },
       {
         "date": "2026-12-04",
@@ -406,7 +498,9 @@
         "bedtime": 1530,
         "wake_time": 410,
         "active_zone_minutes": 37,
-        "resting_hr": 64
+        "resting_hr": 64,
+        "workout_minutes": 0,
+        "calories_out": 2120
       },
       {
         "date": "2026-12-05",
@@ -415,7 +509,9 @@
         "bedtime": 1410,
         "wake_time": 445,
         "active_zone_minutes": 20,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 1960
       },
       {
         "date": "2026-12-06",
@@ -424,7 +520,9 @@
         "bedtime": 1400,
         "wake_time": 445,
         "active_zone_minutes": 14,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 1905
       },
       {
         "date": "2026-12-07",
@@ -433,7 +531,9 @@
         "bedtime": 1380,
         "wake_time": 475,
         "active_zone_minutes": 0,
-        "resting_hr": 60
+        "resting_hr": 60,
+        "workout_minutes": 0,
+        "calories_out": 1750
       },
       {
         "date": "2026-12-08",
@@ -442,7 +542,9 @@
         "bedtime": 1385,
         "wake_time": 465,
         "active_zone_minutes": 0,
-        "resting_hr": 60
+        "resting_hr": 60,
+        "workout_minutes": 0,
+        "calories_out": 1770
       },
       {
         "date": "2026-12-09",
@@ -451,7 +553,9 @@
         "bedtime": 1395,
         "wake_time": 455,
         "active_zone_minutes": 2,
-        "resting_hr": 57
+        "resting_hr": 57,
+        "workout_minutes": 0,
+        "calories_out": 1800
       },
       {
         "date": "2026-12-10",
@@ -460,7 +564,9 @@
         "bedtime": 1400,
         "wake_time": 450,
         "active_zone_minutes": 0,
-        "resting_hr": 60
+        "resting_hr": 60,
+        "workout_minutes": 60,
+        "calories_out": 1740
       }
     ],
     "streams": {

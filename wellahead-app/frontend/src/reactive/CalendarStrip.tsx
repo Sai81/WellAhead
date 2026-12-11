@@ -22,7 +22,12 @@ export function CalendarStrip({ calendar, comparisons = [], timeZone }: {
       : <>
           <BusyStack busy={days.flatMap(day => day.busy)} from={days[0].date} days={days.length}
             timeZone={timeZone} label="weekday" showEvening />
-          <CalendarInsights days={days} comparisons={comparisons} />
+          {/* The breakdown is for someone who wants to dig; closed by default so the strip
+              leads straight on to the questions rather than scrolling past seven charts. */}
+          <details className="rx-insights">
+            <summary>How this week compares, routine by routine</summary>
+            <CalendarInsights days={days} comparisons={comparisons} />
+          </details>
         </>}
   </article>
 }

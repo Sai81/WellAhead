@@ -1,3 +1,5 @@
+import { formatReading } from './metrics'
+import type { Unit } from './api'
 /**
  * Chart maths shared by the dashboard panels.
  *
@@ -95,5 +97,4 @@ export function formatMinutes(minutes: number): string {
   return hours ? `${hours}h ${String(rest).padStart(2, '0')}m` : `${rest}m`
 }
 
-export const formatMetric = (value: number, unit: 'steps' | 'minutes') =>
-  unit === 'minutes' ? formatMinutes(value) : Math.round(value).toLocaleString()
+export const formatMetric = (value: number, unit: Unit) => formatReading(value, unit)

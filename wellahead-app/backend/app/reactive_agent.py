@@ -14,7 +14,12 @@ from collections.abc import Callable
 from typing import Any
 
 from .llm import Model, ModelError
-from .reactive import validate_plan, validate_questions
+from .reactive import (
+    SHIFT_THRESHOLDS,
+    THRESHOLDS,
+    validate_plan,
+    validate_questions,
+)
 
 log = logging.getLogger(__name__)
 
@@ -57,6 +62,136 @@ PLAN_SCHEMA = """{
     }
   ]
 }"""
+
+
+# Wording for the six routines beyond steps and sleep. Each entry is keyed by the direction the
+# routine moved, and gives the sentence describing the move and the options offered. Keeping them
+# in a table rather than six more hand-written branches means a new routine is a few lines, and
+# the phrasing stays reviewable side by side.
+LATE_OPTIONS = [
+    {"id": "late_work", "label": "Late-night work or study"},
+    {"id": "wind_down", "label": "Couldn’t wind down"},
+    {"id": "social", "label": "Late plans with friends"},
+]
+BUSY_OPTIONS = [
+    {"id": "no_time", "label": "No time for it"},
+    {"id": "too_tired", "label": "Too tired"},
+    {"id": "out_of_routine", "label": "Out of my routine"},
+]
+EXTRA_QUESTIONS: dict[str, dict[str, tuple[str, str, list[dict[str, str]]]]] = {
+    "bedtime": {
+        "higher": ("You went to sleep around {recent}, about {gap} later than your {word} {base}.",
+                   "What was keeping you up?", LATE_OPTIONS),
+        "lower": ("You went to sleep around {recent}, about {gap} earlier than your {word} {base}.",
+                  "Anything behind the earlier nights?",
+                  [{"id": "catch_up", "label": "Catching up on rest"}]),
+    },
+    "wake_time": {
+        "higher": ("You woke around {recent}, about {gap} later than your {word} {base}.",
+                   "What has your mornings running late?",
+                   [{"id": "late_night", "label": "Going to bed later"},
+                    {"id": "no_early_start", "label": "Nothing early to get up for"}]),
+        "lower": ("You woke around {recent}, about {gap} earlier than your {word} {base}.",
+                  "What has you up earlier?",
+                  [{"id": "early_start", "label": "Something early in the calendar"},
+                   {"id": "poor_sleep", "label": "Sleeping badly"}]),
+    },
+    "active_zone_minutes": {
+        "lower": ("Your Active Zone Minutes averaged {recent} a day, below your {word} {base}.",
+                  "What got in the way of the harder efforts?", BUSY_OPTIONS),
+        "higher": ("Your Active Zone Minutes averaged {recent} a day, above your {word} {base}.",
+                   "Anything behind the busier days?",
+                   [{"id": "training", "label": "Training for something"}]),
+    },
+    "workout_minutes": {
+        # The zero case reads badly as "about 0 min a day", and a routine that stopped entirely
+        # is the most common shape this one takes, so it gets its own sentence.
+        "zero": ("You haven’t worked out at all, against your {word} {base} a day.",
+                 "What has been getting in the way?", BUSY_OPTIONS),
+        "lower": ("You worked out about {recent} a day, down from your {word} {base}.",
+                  "What has been getting in the way?", BUSY_OPTIONS),
+        "higher": ("You worked out about {recent} a day, up from your {word} {base}.",
+                   "Anything behind the extra sessions?",
+                   [{"id": "training", "label": "Training for something"}]),
+    },
+    "calories_out": {
+        "lower": ("You burned about {recent} a day, below your {word} {base}.",
+                  "What has your days quieter than usual?", BUSY_OPTIONS),
+        "higher": ("You burned about {recent} a day, above your {word} {base}.",
+                   "Anything behind the busier days?",
+                   [{"id": "training", "label": "Training for something"}]),
+    },
+    # Phrased as an observation about the number, never as a symptom: WellAhead does not tell a
+    # student what a heart rate means. "Felt unwell" is in every option list below and exits to
+    # the safety message, which is the only route this question should take toward health.
+    "resting_hr": {
+        "higher": ("Your resting heart rate averaged {recent}, above your {word} {base}.",
+                   "Has anything been different about these days?",
+                   [{"id": "short_sleep", "label": "Sleeping less than usual"},
+                    {"id": "busy", "label": "Busier or more stressful days"}]),
+        "lower": ("Your resting heart rate averaged {recent}, below your {word} {base}.",
+                  "Has anything been different about these days?",
+                  [{"id": "more_rest", "label": "Resting more than usual"}]),
+    },
+}
+
+
+def _clock(minutes: int) -> str:
+    """Minutes after midnight as a wall clock. Bedtimes past midnight wrap: 1510 -> 1:10 AM."""
+    hour, minute = divmod(round(minutes) % 1440, 60)
+    suffix = "AM" if hour < 12 else "PM"
+    return f"{(hour % 12) or 12}:{minute:02d} {suffix}"
+
+
+def _reading(metric: str, value: float) -> str:
+    """One routine's value, in the words that routine is read in."""
+    if metric in ("bedtime", "wake_time"):
+        return _clock(value)
+    if metric in ("active_zone_minutes", "workout_minutes"):
+        return _duration(round(value))
+    if metric == "resting_hr":
+        return f"{round(value)} bpm"
+    return f"{round(value):,}"
+
+
+def severity(comparison: dict[str, Any]) -> float:
+    """How far past its own threshold a routine moved, as a multiple of that threshold.
+
+    Comparing raw percentages would bury the two clock times: bedtime flags on a shift in
+    minutes, and an hour later than usual is only a 4% change, so it would always sort below a
+    routine measured in percent. Dividing each by the threshold it had to clear puts them on
+    one scale.
+    """
+    metric = comparison["metric"]
+    if metric in SHIFT_THRESHOLDS:
+        return abs(comparison["shift"] or 0) / SHIFT_THRESHOLDS[metric]
+    return abs(comparison["change"] or 0) / THRESHOLDS[metric]
+
+
+def extra_question(comparison: dict[str, Any]) -> dict[str, Any] | None:
+    """A question for one flagged routine outside steps and sleep, or None if we have no wording."""
+    options_for = EXTRA_QUESTIONS.get(comparison["metric"], {})
+    zero = comparison["recent"] == 0 and "zero" in options_for
+    wording = options_for.get("zero" if zero else comparison["direction"])
+    if not wording:
+        return None
+    sentence, ask, options = wording
+    metric = comparison["metric"]
+    text = sentence.format(
+        recent=_reading(metric, comparison["recent"]),
+        base=_reading(metric, comparison["baseline"]),
+        gap=_duration(abs(comparison["shift"])),
+        word=comparison["basis"],
+    )
+    return {
+        "id": f"q_{metric}",
+        "text": f"{text} {ask}",
+        "options": [*options, UNWELL, OTHER],
+        "allow_free_text": True,
+        "evidence_refs": [f"cmp_{metric}"],
+        "why": "WellAhead reads the number, not the reason behind it.",
+    }
+
 
 
 def first_prompt(context: dict[str, Any]) -> str:
@@ -302,6 +437,17 @@ class RuleBasedAgent:
                 "evidence_refs": ["cmp_sleep", "cal_past"],
                 "why": "Your calendar shows when you were booked, not why you were up late.",
             })
+
+        # The other six routines, most-disrupted first, so the questions that do get asked are
+        # about the biggest moves rather than whichever metric happens to be listed first.
+        rest = sorted(
+            (c for m, c in by_metric.items() if m not in ("steps", "sleep")),
+            key=severity, reverse=True,
+        )
+        for comparison in rest:
+            question = extra_question(comparison)
+            if question:
+                questions.append(question)
         return questions
 
     def recovery_plan(self, context: dict[str, Any]) -> list[dict[str, Any]]:

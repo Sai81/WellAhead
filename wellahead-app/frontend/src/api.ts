@@ -1,9 +1,12 @@
 export type Mode = 'demo' | 'live'
-export type Metric = 'steps' | 'sleep'
+export type Metric =
+  | 'steps' | 'sleep' | 'bedtime' | 'wake_time'
+  | 'active_zone_minutes' | 'resting_hr' | 'workout_minutes' | 'calories_out'
+export type Unit = 'steps' | 'minutes' | 'clock_minutes' | 'bpm' | 'kcal'
 
 export type RoutineMetric = {
   metric: Metric
-  unit: 'steps' | 'minutes'
+  unit: Unit
   usual: number | null
   goal: number | null
   usable_days: number

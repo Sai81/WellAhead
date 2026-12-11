@@ -98,12 +98,12 @@ test('a flagged drop leads to a question, then a reviewed plan the student can s
 test('feeling unwell exits coaching instead of producing a plan', async ({ page }) => {
   await openCheckIn(page)
   await page.getByRole('button', { name: 'Run check-in' }).click()
-  // Each flagged routine offers "Felt unwell"; answering the first is what exits coaching.
+  // Each flagged routine offers "Feeling unwell"; answering the first is what exits coaching.
   const questions = page.getByRole('article').filter({ hasText: 'quick question' }).getByRole('group')
-  await questions.first().getByRole('button', { name: 'Felt unwell' }).click()
+  await questions.first().getByRole('button', { name: 'Feeling unwell' }).click()
   const count = await questions.count()
   for (let index = 1; index < count; index++) {
-    await questions.nth(index).getByRole('button', { name: 'Felt unwell' }).click()
+    await questions.nth(index).getByRole('button', { name: 'Feeling unwell' }).click()
   }
   await page.getByRole('button', { name: 'Send answers' }).click()
   await expect(page.getByRole('heading', { name: 'Let’s pause the routine plan' })).toBeVisible()

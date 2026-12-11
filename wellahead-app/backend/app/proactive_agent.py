@@ -232,8 +232,8 @@ class RuleBasedProactiveAgent:
         "active_zone_minutes": ("squeezed", "leaving little room for anything harder than a walk"),
         "workout_minutes": ("squeezed", "which is not much room for a session"),
         "calories_out": ("squeezed", "so most of the day is spent sitting"),
-        "bedtime": ("late", "which is late enough to push bedtime back"),
-        "wake_time": ("early", "which means starting the day early"),
+        "bedtime": ("late", "which could push bedtime back"),
+        "wake_time": ("early", "which could mean waking up sooner than usual"),
         # Only when a day runs late and starts early: that is what makes for a short night, and
         # a short night is the one calendar-shaped thing that moves a resting heart rate.
         "resting_hr": ("short_night", "which leaves a short night in between"),
@@ -299,18 +299,29 @@ class RuleBasedProactiveAgent:
             days = families[family]
             if metric not in usable or not days:
                 continue
-            worst = max(days, key=lambda d: load[d]["busy_minutes"])
-            names = _join([_weekday(d) for d in days])
-            verb = "is" if len(days) == 1 else "are"
             found.append({
                 "id": f"ant_{metric}", "metric": metric, "dates": days,
-                "reasoning": (
-                    f"{names} {verb} booked for {_hours(load[worst]['busy_minutes'])}"
-                    f"{' at the busiest' if len(days) > 1 else ''}, {clause}."
-                ),
+                "reasoning": f"{self._signal(family, [load[d] for d in days])}, {clause}.",
                 "evidence_refs": [f"base_{metric}", *(f"load_{d}" for d in days)],
             })
         return found
+
+    @staticmethod
+    def _signal(family: str, days: list[dict[str, Any]]) -> str:
+        """What the calendar shows on these days: "Monday and Friday run as late as 9 PM"."""
+        names, one = _join([_weekday(d["date"]) for d in days]), len(days) == 1
+        if family == "late":
+            last = _clock_time(max((d["last_end"] for d in days), key=lambda t: t[11:16]))
+            return f"{names} runs until {last}" if one else f"{names} run as late as {last}"
+        if family == "early":
+            first = _clock_time(min((d["first_start"] for d in days), key=lambda t: t[11:16]))
+            return f"{names} starts at {first}" if one else f"{names} start as early as {first}"
+        if family == "short_night":
+            return f"{names} starts early and runs late" if one else (
+                f"{names} start early and run late")
+        busiest = _hours(max(d["busy_minutes"] for d in days))
+        return f"{names} is booked for {busiest}" if one else (
+            f"{names} are booked for {busiest} at the busiest")
 
     def mitigation_plan(self, context: dict[str, Any]) -> list[dict[str, Any]]:
         anticipations = {a["id"]: a for a in context.get("anticipations", [])}

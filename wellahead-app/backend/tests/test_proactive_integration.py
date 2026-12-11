@@ -130,6 +130,27 @@ def test_signals_are_computed_not_claimed(browser):
     assert all(item["reasoning"] for item in result["anticipations"])
 
 
+@pytest.mark.parametrize(
+    ("family", "dates", "said"),
+    [
+        ("late", ["2026-12-03"], "Thursday runs until 8 PM"),
+        ("late", ["2026-12-03", "2026-12-04"], "Thursday and Friday run as late as 9:30 PM"),
+        ("early", ["2026-12-03", "2026-12-04"], "Thursday and Friday start as early as 7 AM"),
+        ("squeezed", ["2026-12-03"], "Thursday is booked for 5h"),
+    ],
+)
+def test_a_signal_is_explained_by_what_raised_it(family, dates, said):
+    load = {
+        "2026-12-03": {"date": "2026-12-03", "busy_minutes": 300,
+                       "first_start": "2026-12-03T07:00:00-05:00",
+                       "last_end": "2026-12-03T20:00:00-05:00"},
+        "2026-12-04": {"date": "2026-12-04", "busy_minutes": 60,
+                       "first_start": "2026-12-04T07:45:00-05:00",
+                       "last_end": "2026-12-04T21:30:00-05:00"},
+    }
+    assert RuleBasedProactiveAgent._signal(family, [load[d] for d in dates]) == said
+
+
 def test_disagreeing_with_everything_plans_nothing(browser):
     client, headers = browser
     result = look_ahead(client, headers).json

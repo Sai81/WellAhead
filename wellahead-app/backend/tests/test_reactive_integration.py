@@ -5,6 +5,7 @@ from conftest import csrf_headers
 
 from app import create_app, reactive
 from app.contracts import METRICS
+from app.reactive import PlanItem, validate_plan
 from app.reactive_agent import RuleBasedAgent
 
 ROUTE = "/api/v1/reactive"
@@ -200,7 +201,41 @@ def test_stable_routine_reports_no_change(tmp_path, clock, monkeypatch):
                          "TESTING": True}).test_client()
     result = diagnose(client, csrf_headers(client)).json
     assert result["status"] == "no_change"
+    assert result["message"].startswith("Your routines are on track")
     assert not any(c["flagged"] for c in result["comparisons"])
+
+
+@pytest.mark.parametrize(
+    ("changes", "title"),
+    [
+        ({"workout_minutes": "lower"}, "15-minute brisk walk"),
+        ({"active_zone_minutes": "lower", "resting_hr": "higher"}, "15-minute brisk walk"),
+        ({"bedtime": "higher"}, "Go to bed 20 minutes earlier"),
+        ({"resting_hr": "higher"}, "Keep to your usual routine, then check in again"),
+        ({"workout_minutes": "higher", "resting_hr": "higher"},
+         "Keep to your usual routine, then check in again"),
+        # The one case where "nothing to fix" is true.
+        ({"steps": "higher", "workout_minutes": "higher"}, "Keep what’s working this week"),
+    ],
+)
+def test_only_a_good_change_is_called_nothing_to_fix(changes, title):
+    plan = RuleBasedAgent().recovery_plan({
+        "comparisons": [{"metric": m, "direction": d, "flagged": True} for m, d in changes.items()],
+        "plan_window": {"start_date": "2026-11-30", "end_date": "2026-12-07"},
+        "free_gaps": [],
+    })
+    assert [item["title"] for item in plan] == [title]
+    assert ("nothing to fix" in plan[0]["rationale"]) == (title == "Keep what’s working this week")
+    PlanItem.model_validate(plan[0])
+
+
+@pytest.mark.parametrize(("length", "kept"), [(94, 1), (120, 1), (121, 0)])
+def test_a_title_a_little_over_what_the_model_was_asked_for_is_kept(length, kept):
+    start = datetime(2026, 11, 30).date()
+    items, dropped = validate_plan(
+        [{"id": "sleep", "date": "2026-11-30", "title": "x" * length, "rationale": "Because"}],
+        {"days": []}, start, start + timedelta(days=7))
+    assert (len(items), dropped) == (kept, 1 - kept)
 
 
 class SloppyAgent(RuleBasedAgent):

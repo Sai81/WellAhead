@@ -67,7 +67,7 @@ CLAUSES = re.compile(r"[.,;!?]|\bbut\b|\band\b|\bso\b|\bwhereas\b")
 class PreferenceInput(BaseModel):
     """Save a preference for the activity in an item's title."""
     model_config = ConfigDict(extra="forbid")
-    title: str = Field(min_length=1, max_length=90)
+    title: str = Field(min_length=1, max_length=120)
     window: Window
     days: Days = "every"
     stance: Stance = "prefer_not"

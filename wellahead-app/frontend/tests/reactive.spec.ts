@@ -76,12 +76,12 @@ test('a flagged drop leads to a question, then a reviewed plan the student can s
   await expect(plan.getByRole('status')).toContainText('Plan started')
   await expect(plan.getByRole('status')).toContainText('Added 2 events to your demo calendar.')
   await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Dashboard' }).click()
-  const scheduled = page.getByRole('region', { name: 'Scheduled by WellAhead' })
+  const scheduled = page.getByRole('region', { name: 'Proposed by WellAhead' })
   await expect(scheduled.getByRole('listitem')).toHaveCount(2)
 
   // The chart marks them apart from the student's own events, tall enough to see and hover.
   const chart = page.getByRole('region', { name: /^Open time/ })
-  await expect(chart.locator('.chart-legend')).toContainText('Scheduled by WellAhead')
+  await expect(chart.locator('.chart-legend')).toContainText('Proposed by WellAhead')
   const added = chart.locator('.stack-slice.cat-fill--wellahead').first()
   expect((await added.boundingBox())!.height).toBeGreaterThanOrEqual(8)
   await added.hover()
@@ -91,7 +91,7 @@ test('a flagged drop leads to a question, then a reviewed plan the student can s
   // Look ahead draws its own strip, and marks them the same way.
   await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Look ahead' }).click()
   await page.getByRole('button', { name: 'Look ahead', exact: true }).click()
-  await expect(page.locator('.rx-cal-legend')).toContainText('Scheduled by WellAhead')
+  await expect(page.locator('.rx-cal-legend')).toContainText('Proposed by WellAhead')
   await expect(page.locator('.rx-cal-block.cat-fill--wellahead').first()).toBeVisible()
 })
 

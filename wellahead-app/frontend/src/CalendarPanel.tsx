@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import { api, offsetDate, WINDOWS, type CalendarBusy, type Session, type Window } from './api'
 import { BusyStack } from './BusyStack'
 
+/** Rows shown before the list scrolls. The CSS caps the height at exactly this many. */
+const VISIBLE_EVENTS = 4
+
 export function CalendarPanel({ session, onLoaded }: {
   session: Session
   /** Lets the dashboard header name the range actually read — freeBusy only answers per window. */
@@ -59,13 +62,25 @@ export function CalendarPanel({ session, onLoaded }: {
 
     {calendar?.busy && <BusyStack busy={calendar.busy} from={session.today} days={days} timeZone={session.timezone} />}
 
-    {scheduled.length > 0 && <section aria-labelledby="scheduled-events">
-      <h3 id="scheduled-events">Scheduled by WellAhead</h3>
-      <ul>
+    {scheduled.length > 0 && <section className="wa-events" aria-labelledby="scheduled-events">
+      <div className="wa-events-head">
+        {/* The same striped swatch the chart uses, so this reads as a caption for the striped
+            blocks above rather than as a separate widget bolted underneath. */}
+        <h3 id="scheduled-events" className="wa-events-title">
+          <span className="metric-dot cat-dot--wellahead" aria-hidden="true" />
+          Proposed by WellAhead
+        </h3>
+        {scheduled.length > VISIBLE_EVENTS &&
+          <span className="wa-events-count">{scheduled.length} total · scroll</span>}
+      </div>
+      <ul className="wa-events-list" tabIndex={0}>
         {scheduled.map(event => {
           const start = new Date(event.start)
           return <li key={event.start}>
-            <strong>{event.title}</strong> · {eventDate.format(start)} · {eventTime.formatRange(start, new Date(event.end))}
+            <strong className="wa-event-title" title={event.title}>{event.title}</strong>
+            <span className="wa-event-when">
+              {eventDate.format(start)} · {eventTime.formatRange(start, new Date(event.end))}
+            </span>
           </li>
         })}
       </ul>

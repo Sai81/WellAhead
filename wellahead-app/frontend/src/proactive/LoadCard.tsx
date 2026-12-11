@@ -2,8 +2,8 @@ import { useState, type CSSProperties } from 'react'
 import { formatDate, offsetDate, type BusyCategory } from '../api'
 import { formatMinutes, localHours } from '../reactive/format'
 import type { BusyBlock, GroupedCalendar } from '../reactive/types'
-import type { Baseline, DayLoad, Signals } from './types'
-import { LABELS, formatReading } from '../metrics'
+import type { DayLoad, Signals } from './types'
+import { LoadChange } from './LoadChange'
 
 const FIRST_HOUR = 8
 const LAST_HOUR = 22
@@ -46,18 +46,18 @@ type Hovered = { day: string; start: string; block: BusyBlock; column: number }
  * Blocks are coloured by kind and name themselves on hover where the calendar supplies that;
  * a live calendar supplies neither, and they stay plain with the time alone.
  */
-export function LoadCard({ window, load, signals, calendar, baselines }: {
+export function LoadCard({ window, load, signals, calendar, timezone }: {
   window: { start_date: string; end_date: string }
   load: DayLoad[]
   signals: Signals
   calendar: GroupedCalendar
-  baselines: Baseline[]
+  timezone: string
 }) {
   const [hovered, setHovered] = useState<Hovered | null>(null)
   const span = LAST_HOUR - FIRST_HOUR
   const blocks = new Map((calendar.days ?? []).map(day => [day.date, day.busy] as const))
   const average = signals.average_busy_minutes
-  const known = baselines.filter(item => item.baseline !== null)
+  const days = load.length
   const present = CATEGORIES.filter(category =>
     (calendar.days ?? []).some(day => day.busy.some(block => block.category === category.id)))
   const named = hovered?.block.title
@@ -135,17 +135,19 @@ export function LoadCard({ window, load, signals, calendar, baselines }: {
             </div>
           </div>
 
-          {known.length > 0 && <p className="muted small">
-            Measured against {known.map(item =>
-              `your ${item.basis} ${formatReading(item.baseline as number, item.unit)} ${LABELS[item.metric].toLowerCase()}`
-            ).join(', ')}.
-          </p>}
           <p className="muted small">
             Blocks sit where they fall between 8 AM and 10 PM{present.length > 0 ? ', coloured by what kind of commitment they are' : ''}.
             {' '}Open time is what’s left between 8 AM and 8 PM, so it says how much room there is to
             add something — not that you are free.
             {present.length === 0 && ' Your calendar returns busy times only, so blocks are not split by kind here.'}
           </p>
+
+          {/* Closed by default: the strip above is what the reasoning uses, and this is for
+              someone who wants to know how the week ahead differs from the one behind. */}
+          <details className="rx-insights">
+            <summary>How this compares with the {days} days just gone</summary>
+            <LoadChange window={window} calendar={calendar} timezone={timezone} />
+          </details>
         </>}
   </article>
 }

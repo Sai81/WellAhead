@@ -212,3 +212,62 @@
 .rx-free-inline { margin-top: .45rem; width: 100%; max-width: 28rem; }
 .rx-addresses { margin: .15rem 0 0; color: #2f6b3f; font-weight: 600; }
 .rx-remember { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; margin: .6rem 0 0; padding: .55rem .75rem; background: #f2f5f0; border-radius: .6rem; font-size: .88rem; }
+
+/* Optional breakdowns under a strip: closed by default, so the card reads straight through. */
+.rx-insights { margin-top: .7rem; padding-top: .6rem; border-top: 1px solid var(--border); }
+.rx-insights > summary {
+  cursor: pointer; font-size: .82rem; font-weight: 660; color: var(--muted);
+}
+.rx-insights > summary:hover { color: var(--ink); }
+.rx-insights[open] > summary { margin-bottom: .6rem; }
+
+/* How the days ahead differ from the days just gone, by kind of commitment. Bars keep their
+   category colour so a row matches the strip above; direction is carried by which side of the
+   centre line the bar sits on, which is what a diverging chart is for. */
+.px-change-lede { margin: 0 0 .7rem; }
+.px-change-lede strong { font-weight: 660; }
+/* One grid for the whole chart, with the rows as `display: contents`, so the three columns are
+   shared by every row. A grid per row would let each size its own name column, and the centre
+   line would stagger from row to row. */
+.px-change-chart {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  align-items: center;
+  column-gap: .45rem;
+}
+.px-change-head, .px-change-row { display: contents; }
+.px-change-side { font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding-bottom: .3rem; }
+/* Right-aligned, so the names sit against the chart instead of trailing off to its left. */
+.px-change-name {
+  display: flex; align-items: center; justify-content: flex-end; gap: .35rem;
+  font-size: .8rem; min-width: 0; overflow: hidden; white-space: nowrap;
+  padding-block: .22rem;
+}
+/* Each side keeps a gutter the width of a reading. The track is the cell minus that gutter, so
+   a full-length bar stops short of the edge and its label, which follows the bar rather than
+   sitting in a column of its own, lands in the gutter. Both gutters match, so both tracks are
+   equal width — which is what lets one scale serve the two sides. */
+.px-change-neg, .px-change-pos {
+  display: flex; align-items: center; min-width: 0; min-height: 1.3rem; padding-block: .22rem;
+}
+.px-change-neg { padding-inline: 3.7rem .4rem; }
+/* The zero line. Cells sit flush top to bottom, so the borders join into one unbroken rule. */
+.px-change-pos { padding-inline: .4rem 3.7rem; border-inline-start: 1.5px solid var(--border); }
+.px-change-track { width: 100%; display: flex; align-items: center; gap: .35rem; }
+.px-change-neg .px-change-track { justify-content: flex-end; }
+.px-change-pos .px-change-track { justify-content: flex-start; }
+.px-change-bar { height: .7rem; border-radius: .2rem; flex: none; min-width: 2px; }
+.px-change-val { flex: none; font-size: .74rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 620px) {
+  .px-change-chart { column-gap: .35rem; }
+  .px-change-name { max-width: 7rem; font-size: .76rem; }
+  .px-change-neg { padding-inline: 3.3rem .3rem; }
+  .px-change-pos { padding-inline: .3rem 3.3rem; }
+  .px-change-val { font-size: .7rem; }
+}
+/* Narrowest: the name takes its own line so the two tracks keep usable width. */
+@media (max-width: 430px) {
+  .px-change-chart { grid-template-columns: 1fr 1fr; }
+  .px-change-name { grid-column: 1 / -1; justify-content: flex-start; max-width: none; padding-top: .45rem; }
+  .px-change-head > span:first-child { display: none; }
+}

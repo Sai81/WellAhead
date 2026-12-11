@@ -107,7 +107,7 @@ export function ProactiveView({ session, referenceDays = 14 }: { session: Sessio
         switch (step.kind) {
           case 'load':
             return <LoadCard key={step.id} window={step.window} load={step.load}
-              signals={step.signals} calendar={step.calendar} baselines={step.baselines} />
+              signals={step.signals} calendar={step.calendar} timezone={session.timezone} />
           case 'anticipations':
             return <AnticipationsCard key={step.id} anticipations={step.anticipations} options={step.options}
               feedback={state.feedback} today={session.today} editable={state.phase === 'awaiting_feedback'}

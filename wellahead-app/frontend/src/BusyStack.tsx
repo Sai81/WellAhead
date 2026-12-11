@@ -167,7 +167,8 @@ export function BusyStack({ busy, from, days, timeZone, label = 'day', showEveni
           style={{ '--tip-x': `${((hover.column + 0.5) / days) * 100}%` } as CSSProperties}>
           <strong>{tip.name}</strong> · {formatMinutes(tip.minutes)}
           {tip.added?.map(event => <span key={event.start} className="stack-tip-event">
-            {event.title} · {clock.formatRange(new Date(event.start), new Date(event.end))}
+            {/* Non-breaking spaces: a long title may wrap, the time range stays in one piece. */}
+            {event.title} · {clock.formatRange(new Date(event.start), new Date(event.end)).replace(/\s/g, '\u00a0')}
           </span>)}
           <span>{chart[hover.column].weekday} · {formatMinutes(chart[hover.column].total)} booked</span>
         </div>}

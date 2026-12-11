@@ -315,9 +315,17 @@ tbody th { font-weight: 600; }
 .cat-fill--exercise { background: #00916f; }
 .cat-fill--life { background: #a86e00; }
 .cat-fill--booked { background: #7c6f52; }
+/* Added by WellAhead: striped as well as coloured, so colour isn't the only thing telling it apart. */
+.cat-fill--wellahead, .cat-dot--wellahead {
+  background: repeating-linear-gradient(135deg, #c8177a 0 3px, #fff 3px 4.5px, #c8177a 4.5px 6px);
+}
+/* Ten minutes is 2px of a 12-hour bar: keep these tall enough to see the stripes and to hover. */
+.stack-slice.cat-fill--wellahead, .rx-cal-block.cat-fill--wellahead { min-height: 8px; }
+.rx-cal-block.cat-fill--wellahead { z-index: 1; }
 .stack-label { margin-top: .25rem; font-size: .68rem; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
 .stack-tip {
   position: absolute;
+  left: var(--tip-x);
   bottom: calc(100% + .3rem);
   transform: translateX(-50%);
   z-index: 2;
@@ -332,6 +340,16 @@ tbody th { font-weight: 600; }
   pointer-events: none;
 }
 .stack-tip span { color: #b9c4bc; font-size: .72rem; }
+/* Activity names are long: let them wrap, and slide the card inward over the first and last days. */
+.stack-tip--added {
+  left: min(max(var(--tip-x), 8rem), calc(100% - 8rem));
+  width: max-content;
+  max-width: 16rem;
+  white-space: normal;
+}
+.stack-tip .stack-tip-event { color: #fff; }
+/* A long title may wrap; the time range stays in one piece. */
+.stack-tip .stack-tip-time { white-space: nowrap; color: inherit; font-size: inherit; }
 
 @media (max-width: 860px) {
   .dashboard-body { grid-template-columns: 1fr; }

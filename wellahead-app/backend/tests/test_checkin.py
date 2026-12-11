@@ -1,4 +1,4 @@
-"""After-plan check-in: "How did your plan go?", then a behaviour-change follow-up."""
+"""After-plan check-in: "How did the previous plan go?", then a behaviour-change follow-up."""
 
 from datetime import date, datetime, timedelta
 
@@ -72,7 +72,7 @@ def test_checkin_after_a_started_plan(browser, clock):
 
     saved = client.post(f"{ROUTE}/outcomes", headers=headers,
                         json={"session_id": session_id, "outcomes": outcomes})
-    assert saved.json == {"status": "saved", "done": 1, "total": 2}
+    assert saved.json == {"status": "saved", "done": 1, "total": 2, "learned": []}
     assert client.get(f"{ROUTE}/checkins").json["checkins"] == []
     again = client.post(f"{ROUTE}/outcomes", headers=headers,
                         json={"session_id": session_id, "outcomes": outcomes})
@@ -89,8 +89,8 @@ def test_question_catalog_maps_every_barrier_to_com_b(browser):
 
 
 @pytest.mark.parametrize("barrier, answer, technique, expected", [
-    ("schedule_clash", "usually", "1.2", "If it's Tuesday at 4:00 PM, then I'll start my 15-minute walk."),
-    ("low_energy", "morning", "8.7", "If it's Tuesday at 8:00 AM, then I'll start my 10-minute walk."),
+    ("schedule_clash", "daily", "1.2", "then I'll start my 15-minute walk."),
+    ("low_energy", "one_off", "8.7", "then I'll start my 10-minute walk."),
     ("place", "indoors", "12.1", "then I'll start my indoor 15-minute walk."),
     ("low_motivation", "with_someone", "3.1", "15-minute walk with a friend."),
 ])
@@ -113,11 +113,11 @@ def test_each_barrier_gets_a_tailored_if_then_plan(browser, barrier, answer, tec
                        for b in busy_on(client, suggestion["start"][:10]))
 
 
-def test_usually_busy_moves_to_another_part_of_the_day(browser):
+def test_most_days_moves_to_another_part_of_the_day(browser):
     client, headers = browser
     session_id, items = checked_in(client, headers)
     suggestion = reflect(client, headers, session_id, items[0]["id"], "schedule_clash",
-                         "usually").json["suggestion"]
+                         "daily").json["suggestion"]
     assert not 11 <= int(suggestion["start"][11:13]) < 14  # the original 1pm walk was midday
 
 
@@ -143,19 +143,19 @@ def test_reflect_input_is_checked(browser):
     client, headers = browser
     session_id, items = planned(client, headers)
     skipped, done = items[0]["id"], items[1]["id"]
-    assert reflect(client, headers, session_id, skipped, "low_energy", "evening").status_code == 409
+    assert reflect(client, headers, session_id, skipped, "low_energy", "weekday").status_code == 409
     session_id, items = checked_in(client, headers)
     assert reflect(client, headers, session_id, skipped, "low_energy", "made_up").status_code == 400
     assert reflect(client, headers, session_id, skipped, "done", "keep").status_code == 400
-    assert reflect(client, headers, session_id, done, "low_energy", "evening").status_code == 400
-    assert reflect(client, headers, session_id, skipped, "low_energy", "evening").status_code == 200
+    assert reflect(client, headers, session_id, done, "low_energy", "weekday").status_code == 400
+    assert reflect(client, headers, session_id, skipped, "low_energy", "weekday").status_code == 200
     assert reflect(client, headers, session_id, skipped, "place", "closer").status_code == 409
 
 
 def test_suggestions_are_kept_or_dismissed(browser):
     client, headers = browser
     session_id, items = checked_in(client, headers)
-    first = reflect(client, headers, session_id, items[0]["id"], "schedule_clash", "usually").json
+    first = reflect(client, headers, session_id, items[0]["id"], "schedule_clash", "one_off").json
     second = reflect(client, headers, session_id, items[1]["id"], "done", "keep").json
     decide_url = f"{ROUTE}/suggestions/{{}}/decision"
     assert client.post(decide_url.format(first["reflection_id"]), headers=headers,
@@ -177,54 +177,70 @@ def test_the_forgot_option_is_gone_for_now(browser):
 # ---------------------------------------------------------------- learning preferences
 
 
-def checked_in_with_note(client, headers, note):
+def walk_day(items) -> str:
+    return datetime.fromisoformat(items[0]["start"]).strftime("%A")
+
+
+def test_how_often_is_asked_for_timing_reasons(browser):
+    client, _ = browser
+    barriers = {b["id"]: b for b in client.get(f"{ROUTE}/questions").json["barriers"]}
+    for key in ("schedule_clash", "low_energy"):
+        assert barriers[key]["question"] == "Does that come up a lot?"
+        assert [o["label"] for o in barriers[key]["options"]] == [
+            "Just this time", "Most {weekday}s", "Most days"]
+
+
+def test_just_this_time_saves_nothing(browser):
+    client, headers = browser
+    session_id, items = checked_in(client, headers)
+    reply = reflect(client, headers, session_id, items[0]["id"], "schedule_clash", "one_off").json
+    assert reply["saved_preferences"] == []
+    assert client.get(f"{ROUTE}/preferences").json["preferences"] == []
+
+
+def test_most_weekdays_saves_prefer_not_for_that_activity_and_day(browser):
+    client, headers = browser
+    session_id, items = checked_in(client, headers)
+    day = walk_day(items)
+    reply = reflect(client, headers, session_id, items[0]["id"], "low_energy", "weekday").json
+    assert [p["label"] for p in reply["saved_preferences"]] == [
+        f"Prefer not {day}s at midday for walks"]  # the 1pm walk was midday
+    saved = client.get(f"{ROUTE}/preferences").json["preferences"]
+    assert [(p["activity"], p["window"], p["days"], p["stance"]) for p in saved] == [
+        ("walk", "midday", day.lower(), "prefer_not")]
+
+
+def test_most_days_saves_every_day_and_warns_about_a_change(browser):
+    client, headers = browser
+    session_id, items = checked_in(client, headers)
+    client.post(f"{ROUTE}/preferences", headers=headers, json={
+        "title": "Evening walk", "window": "midday", "days": "every", "stance": "prefer"})
+    pending_warning = client.post(f"{ROUTE}/preferences/conflict", headers=headers, json={
+        "title": items[0]["title"], "window": "midday", "days": "every", "stance": "prefer_not"}).json
+    assert pending_warning == {"replaces": "Prefer midday for walks"}
+    reply = reflect(client, headers, session_id, items[0]["id"], "schedule_clash", "daily").json
+    assert reply["saved_preferences"][0]["label"] == "Prefer not midday for walks"
+    assert reply["saved_preferences"][0]["replaces"] == "Prefer midday for walks"
+    body = client.get(f"{ROUTE}/preferences").json
+    assert [p["label"] for p in body["preferences"]] == ["Prefer not midday for walks"]
+    assert [(p["label"], p["replaced_by"]) for p in body["previous"]] == [
+        ("Prefer midday for walks", "Prefer not midday for walks")]
+
+
+def test_checkins_carry_the_warning_before_saving(browser):
+    client, headers = browser
     session_id, items = planned(client, headers)
     client.post(f"{REACTIVE}/start", headers=headers, json={"session_id": session_id})
-    client.post(f"{ROUTE}/outcomes", headers=headers, json={"session_id": session_id, "outcomes": [
-        {"item_id": items[0]["id"], "outcome": "did_not_fit", "note": note},
-        {"item_id": items[1]["id"], "outcome": "done"},
-    ]})
-    return session_id, items
+    client.post(f"{ROUTE}/preferences", headers=headers, json={
+        "title": "walk", "window": "midday", "days": "every", "stance": "prefer"})
+    item = client.get(f"{ROUTE}/checkins").json["checkins"][0]["items"][0]
+    assert item["timing"]["window"] == "midday"
+    assert item["timing"]["conflicts"] == {"weekday": None, "daily": "Prefer midday for walks"}
 
 
-def test_usually_taken_offers_to_avoid_that_part_of_the_day(browser):
+def test_a_repeat_answer_saves_nothing_new(browser):
     client, headers = browser
     session_id, items = checked_in(client, headers)
-    reply = reflect(client, headers, session_id, items[0]["id"], "schedule_clash", "usually").json
-    assert reply["suggested_preferences"] == [
-        {"window": "midday", "stance": "avoid", "label": "Avoid midday", "replaces": None}]  # 1pm walk
-
-
-def test_too_tired_offers_to_move_to_the_time_with_more_energy(browser):
-    client, headers = browser
-    session_id, items = checked_in(client, headers)
-    reply = reflect(client, headers, session_id, items[0]["id"], "low_energy", "morning").json
-    assert [p["label"] for p in reply["suggested_preferences"]] == [
-        "Avoid midday", "Prefer mornings"]  # tired at the 1pm walk, more energy in the morning
-
-
-def test_a_change_says_what_it_replaces(browser):
-    client, headers = browser
-    session_id, items = checked_in(client, headers)
-    client.post(f"{ROUTE}/preferences", headers=headers,
-                json={"window": "midday", "stance": "prefer"})
-    reply = reflect(client, headers, session_id, items[0]["id"], "schedule_clash", "usually").json
-    assert reply["suggested_preferences"] == [
-        {"window": "midday", "stance": "avoid", "label": "Avoid midday", "replaces": "Prefer midday"}]
-
-
-def test_a_note_about_timing_is_learned_too(browser):
-    client, headers = browser
-    session_id, items = checked_in_with_note(client, headers, "evenings never work for me")
-    reply = reflect(client, headers, session_id, items[0]["id"], "schedule_clash",
-                    "one_off").json
-    assert [p["label"] for p in reply["suggested_preferences"]] == ["Avoid evenings"]
-
-
-def test_nothing_is_offered_twice(browser):
-    client, headers = browser
-    session_id, items = checked_in(client, headers)
-    client.post(f"{ROUTE}/preferences", headers=headers,
-                json={"window": "midday", "stance": "avoid"})  # the walk's own part of the day
-    reply = reflect(client, headers, session_id, items[0]["id"], "schedule_clash", "usually").json
-    assert reply["suggested_preferences"] == []
+    assert reflect(client, headers, session_id, items[0]["id"], "schedule_clash", "daily").status_code == 200
+    assert reflect(client, headers, session_id, items[0]["id"], "low_energy", "weekday").status_code == 409
+    assert len(client.get(f"{ROUTE}/preferences").json["preferences"]) == 1

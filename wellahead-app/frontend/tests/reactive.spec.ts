@@ -111,7 +111,9 @@ test('testing options cover sparse data and the no-clarification baseline', asyn
   await expect(page.getByText('Your 3-day plan')).toBeVisible()
 })
 
-test('after starting a plan the student can check in on how it went', async ({ page }) => {
+const WEEKDAY_CHOICE = /^Most (Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)days$/
+
+test('after starting a plan, the next run asks how the previous plan went', async ({ page }) => {
   await openCheckIn(page)
   await page.getByText('Testing options').click()
   await page.getByLabel('Ask clarifying questions').uncheck()
@@ -125,45 +127,53 @@ test('after starting a plan the student can check in on how it went', async ({ p
   await plan.getByRole('button', { name: 'Start 3-day plan' }).click()
   await expect(plan.getByRole('status')).toContainText('Plan started')
 
-  const checkIn = page.getByRole('article').filter({ hasText: 'How did your plan go?' })
+  // Demo mode shows the check-in straight away, at the bottom of the page.
+  const checkIn = page.getByRole('article').filter({ hasText: 'How did the previous plan go?' })
+  await expect(checkIn).toBeVisible()
+  const timeline = page.getByRole('region', { name: 'Check-in steps' })
+  await expect(timeline.getByRole('article').last()).toContainText('How did the previous plan go?')
+
   const save = checkIn.getByRole('button', { name: 'Save check-in' })
   await expect(save).toBeDisabled()
   const rows = checkIn.getByRole('listitem')
   await expect(rows.nth(0).getByRole('button', { name: /Did it|Didn’t do it/ })).toHaveCount(2)  // just two choices
 
-  // Done items get an optional question; missed items open the barrier question right away.
   await rows.nth(0).getByRole('button', { name: 'Did it' }).click()
   await rows.nth(0).getByRole('button', { name: 'Keep it the same' }).click()
   await rows.nth(1).getByRole('button', { name: 'Didn’t do it' }).click()
   await expect(checkIn).toContainText('Plans that meet a real week')
-  await expect(rows.nth(1).getByRole('button', { name: 'It slipped my mind' })).toHaveCount(0)
   await rows.nth(1).getByRole('button', { name: 'Something else took that time' }).click()
+  await expect(rows.nth(1)).toContainText('Does that come up a lot?')
   await expect(save).toBeDisabled()  // the follow-up question still needs an answer
-  await rows.nth(1).getByRole('button', { name: 'Usually' }).click()
-  await rows.nth(1).getByLabel('Anything else to note? (optional)').fill('Lab ran late')
+  await expect(rows.nth(1).getByRole('button', { name: 'Just this time' })).toBeVisible()
+  await expect(rows.nth(1).getByRole('button', { name: 'Most days' })).toBeVisible()
+  await rows.nth(1).getByRole('button', { name: WEEKDAY_CHOICE }).click()
   await save.click()
 
-  // After saving: one suggestion per answered item, each kept or skipped.
+  // After saving: one idea per answered item, and the answer saved as a preference.
   const next = page.getByRole('article').filter({ hasText: 'Ideas to try next' })
   const moved = next.getByRole('listitem').nth(1)
   await expect(moved).not.toContainText('BCT')  // the technique stays behind the scenes
-  // A time that usually gets taken becomes a preference the next plan will follow.
-  await expect(moved.getByRole('group', { name: 'Remember for future plans' })).toContainText('Remember avoid')
-  await moved.getByRole('button', { name: 'Save' }).click()
-  await expect(moved.getByRole('status').first()).toHaveText('Saved. Future plans will use this.')
-  await expect(page.getByRole('region', { name: /timing preferences/i }).or(page.getByText(/Avoid (mornings|middays|afternoons|evenings)/).first())).toBeVisible()
+  await expect(moved).toContainText(/Saved for future plans: prefer not \w+days at midday for walks/)
+
+  // It shows in the profile panel.
+  await page.getByLabel('Your profile').click()
+  const panel = page.getByRole('region', { name: 'Your preferences' })
+  await expect(panel).toContainText('Walks')
+  await expect(panel).toContainText(/Prefer not \w+days at midday/)
+  await page.getByLabel('Your profile').click()
+
   const finish = next.getByRole('button', { name: 'Finish check-in' })
   await expect(finish).toBeDisabled()
   await moved.getByRole('button', { name: 'I’ll try this' }).click()
   await expect(moved.getByRole('status').last()).toHaveText('Noted: you’ll try this.')
   await next.getByRole('button', { name: 'Not for me' }).click()  // the done item's idea
   await finish.click()
-
   await expect(page.getByRole('status').filter({ hasText: 'Thanks — saved' }))
     .toContainText('You did 1 of 2. 1 idea to try.')
 })
 
-test('a typed reason can be saved as a timing preference that shapes plans', async ({ page }) => {
+test('a timing reason is asked about once the plan is confirmed, then saved per activity', async ({ page }) => {
   await openCheckIn(page)
   await page.getByText('Testing options').click()
   await page.getByLabel('Ask clarifying questions').uncheck()
@@ -183,18 +193,24 @@ test('a typed reason can be saved as a timing preference that shapes plans', asy
   await plan.getByRole('button', { name: 'Find a new time' }).click()
 
   // The question waits until the schedule is confirmed.
-  const remember = plan.getByRole('group', { name: 'Remember for future plans' })
+  const often = plan.getByRole('region', { name: 'Does any of this come up a lot?' })
   await expect(items.nth(0)).toContainText('New time')
-  await expect(remember).toHaveCount(0)
+  await expect(often).toHaveCount(0)
   await items.nth(0).getByRole('button', { name: 'Looks good' }).click()
   await plan.getByRole('button', { name: 'Start 3-day plan' }).click()
   await expect(plan.getByRole('status').filter({ hasText: 'Plan started' })).toBeVisible()
-  await expect(remember).toContainText('Remember avoid afternoons for future plans?')
-  await remember.getByRole('button', { name: 'Save' }).click()
-  await expect(remember).toHaveCount(0)
+  await expect(often).toContainText('won’t work because you said')
+  await expect(often.getByRole('button', { name: 'Just this time' })).toHaveAttribute('aria-pressed', 'true')
+  await often.getByRole('button', { name: 'Most days' }).click()
+  await often.getByRole('button', { name: 'Done' }).click()
+  await expect(plan.getByRole('status').filter({ hasText: 'Saved for future plans' }))
+    .toContainText('prefer not afternoons for walks')
 
-  const saved = page.getByRole('region', { name: 'Your timing preferences' })
-  await expect(saved).toContainText('Avoid afternoons')
-  await saved.getByRole('button', { name: 'Remove Avoid afternoons' }).click()
-  await expect(saved).toHaveCount(0)
+  await page.getByLabel('Your profile').click()
+  const panel = page.getByRole('region', { name: 'Your preferences' })
+  await expect(panel).toContainText('Prefer not afternoons')
+  await panel.getByRole('button', { name: 'Remove Prefer not afternoons for walks' }).click()
+  await expect(panel).toContainText('None yet')
+  await panel.getByText('Previous (1)').click()
+  await expect(panel).toContainText('Prefer not afternoons for walks → removed')
 })

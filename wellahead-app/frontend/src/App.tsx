@@ -7,6 +7,7 @@ import { ReactiveView } from './reactive/ReactiveView'
 import { ProactiveView } from './proactive/ProactiveView'
 import { useUsualWindow } from './preferences'
 import { ScenarioPicker } from './ScenarioPicker'
+import { ProfileButton } from './feedback/preferences'
 
 type View = 'dashboard' | 'reactive' | 'proactive'
 const VIEWS: Record<string, View> = { '#back-on-track': 'reactive', '#look-ahead': 'proactive' }
@@ -120,6 +121,7 @@ export function App() {
         </nav>}
         {session?.mode === 'demo' && session.connected &&
           <ScenarioPicker session={session} onChanged={() => setDataRevision(revision => revision + 1)} />}
+        {session?.connected && <ProfileButton session={session} />}
         {session?.mode === 'live' && session.connected && permissions && <details className="connection">
           <summary className="badge">
             <span className={fullyConnected ? 'connection-dot' : 'connection-dot attention'} aria-hidden="true" />

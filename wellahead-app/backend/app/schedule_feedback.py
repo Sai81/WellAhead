@@ -192,9 +192,10 @@ Rules:
     motivation  -> a smaller or more enjoyable version, at a time they chose
   Follow any "when" answer (part of the day, or another day).
 - Timed alternatives must sit fully inside one of free_gaps, inside plan_window, last at most 60
-  minutes, not start at any of rejected_times, not overlap other_plan_items, and not fall in a
-  part of the day the student's preferences say to avoid (morning 8-11, midday 11-14,
-  afternoon 14-17, evening 17-20).
+  minutes, not start at any of rejected_times, and not overlap other_plan_items.
+- Unless a "when" answer says otherwise, follow the student's saved preferences for that
+  activity (morning 8-11, midday 11-14, afternoon 14-17, evening 17-20; every day or one
+  weekday): a "prefer" time first, a "prefer_not" time only if nothing else is free.
 - "because": one sentence, at most 200 characters, that reflects the student's reason without
   blame and says how this change addresses it.
 - No medical advice and no promises.
@@ -371,12 +372,10 @@ def _calendar_context(user: str, session: dict, clock: reactive.Clock) -> dict:
     calendar = reactive.read_calendar(user, start, end, clock.timezone, clock.today,
                                       clock.mode, context.get("calendar_scenario", "busy"))
     upcoming = reactive.busy_by_day(calendar, start, end, clock.timezone)
-    avoid = feedback_prefs.avoided(user)  # saved "avoid" preferences
-    gaps = feedback_prefs.drop_windows(
-        reactive.free_gaps(upcoming, clock.timezone, clock.now), avoid, clock.timezone)
+    gaps = reactive.free_gaps(upcoming, clock.timezone, clock.now)
     return {"window": {"start_date": start.isoformat(), "end_date": end.isoformat()},
-            "upcoming": upcoming, "gaps": gaps, "avoid": avoid,
-            "prefer": feedback_prefs.preferred(user)}
+            "upcoming": upcoming, "gaps": gaps,
+            "prefs": feedback_prefs.list_preferences(user)}  # per activity, used by the rules
 
 
 def _public(item: dict) -> dict:
@@ -413,7 +412,7 @@ def start_round(user: str, body: RoundInput, clock: reactive.Clock) -> dict:
         "plan_window": calendar["window"],
         "infeasible": [_public(i) for i in infeasible.values()],
         "rejected_times": rejected, "upcoming_calendar": calendar["upcoming"],
-        "preferences": feedback_prefs.list_preferences(user),
+        "preferences": feedback_prefs.for_prompt(calendar["prefs"]),
     }
     written_by: dict = {}
     questions = _ask("questions", written_by, first_schedule_prompt(prompt_context),
@@ -485,7 +484,7 @@ def finish_round(user: str, round_id: str, body: AnswersInput, clock: reactive.C
         "feedback": user_feedback, "rejected_times": rejected,
         "other_plan_items": [_public(i) for i in others],
         "upcoming_calendar": calendar["upcoming"], "free_gaps": calendar["gaps"],
-        "preferences": feedback_prefs.list_preferences(user),
+        "preferences": feedback_prefs.for_prompt(calendar["prefs"]),
     }
     written_by = rnd["written_by"]
     checks = dict(infeasible=infeasible, others=others, rejected=set(rejected), calendar=calendar,
@@ -512,36 +511,65 @@ def finish_round(user: str, round_id: str, body: AnswersInput, clock: reactive.C
         "status": "alternatives", "round": rnd["round"], "alternatives": alternatives,
         "source": "model" if from_model and len(from_model) == len(infeasible) else "rules",
         # Offered as "Remember for future plans?"; nothing is saved until the student says so.
-        "detected_preferences": learned_preferences(user, infeasible, user_feedback, clock.timezone),
+        # Asked about once the plan is confirmed ("Does that come up a lot?").
+        "timing_reasons": timing_reasons(user, infeasible, user_feedback, clock.timezone),
     }
 
 
-# "Why" answers that are about the time of day itself, not a one-off clash.
-TIME_OF_DAY_REASONS = {"tired", "mood"}
+# "Why" answers about the time itself, and how each is said back while planning.
+TIMING_REASONS = {
+    "booked": "something else is booked then",
+    "travel": "you'll be commuting or travelling then",
+    "tired": "you'll be too tired then",
+    "mood": "you won't feel like it then",
+}
+OFTEN = re.compile(r"\b(always|usually|every ?day|daily|most days|every (?:morning|evening|"
+                   r"afternoon|night)|all the time)\b")
 
 
-def learned_preferences(user: str, infeasible: dict, feedback: list[dict], tz: str) -> list[dict]:
-    """Timing preferences the answers point to.
+def timing_reasons(user: str, infeasible: dict, feedback: list[dict], tz: str) -> list[dict]:
+    """Reasons about timing, for "Does that come up a lot?" once the plan is confirmed.
 
-    - a typed reason that names a part of the day ("I don't like walking in the afternoon")
-    - "I'll be too tired then" or "I won't feel like it then" -> avoid that item's part of the day
-    - "Which time would suit you better?" -> Morning, Midday, ... -> prefer it
-    Preferences already saved the same way are left out; a change says what it replaces.
+    One row per item whose "why" answer was about the time (booked, travelling, too tired,
+    not feeling it), or whose typed reason names a part of the day. Nothing is saved here:
+    the student answers Just this time / Most <weekday>s / Most days.
     """
-    found: dict[str, str] = {}
-    for f in feedback:
-        for p in feedback_prefs.detect(f["free_text"]) if f["free_text"] else []:
-            found.setdefault(p["window"], p["stance"])
+    zone = ZoneInfo(tz)
+    rows = []
     for f in feedback:
         item = infeasible.get(f["item_id"], {})
-        if f["kind"] == "why" and f["option_id"] in TIME_OF_DAY_REASONS and item.get("start"):
-            hour = dt.datetime.fromisoformat(item["start"]).astimezone(ZoneInfo(tz)).hour
-            window = next((w for w, (lo, hi) in TIME_WINDOWS.items() if lo <= hour < hi), None)
-            if window:
-                found.setdefault(window, "avoid")
-        if f["kind"] == "when" and f["option_id"] in TIME_WINDOWS:
-            found.setdefault(f["option_id"], "prefer")
-    return feedback_prefs.offer(user, found)
+        if f["kind"] != "why" or not item.get("start"):
+            continue
+        start = dt.datetime.fromisoformat(item["start"]).astimezone(zone)
+        window = feedback_prefs.window_of(start)
+        typed = f["free_text"] or ""
+        reason = f["option_id"] if f["option_id"] in TIMING_REASONS else classify(typed) if typed else None
+        said = [p["window"] for p in feedback_prefs.detect(typed) if p["stance"] == "avoid"] if typed else []
+        if said:
+            window = said[0]  # "not in the afternoon" is about the afternoon
+        elif reason not in TIMING_REASONS:
+            continue
+        if not window:
+            continue
+        weekday = feedback_prefs.WEEKDAYS[start.weekday()]
+        named = feedback_prefs.weekday_in(typed) if typed else None
+        preselect = "weekday" if named == weekday else "daily" if typed and OFTEN.search(
+            typed.lower()) else "one_off"
+        activity, activity_label = feedback_prefs.activity_of(item["title"])
+        rows.append({
+            "item_id": item["id"], "title": item["title"],
+            "activity": activity, "activity_label": activity_label,
+            "window": window, "weekday": weekday,
+            "when": f"{weekday.capitalize()} {window}",
+            # Their own words when they typed them, otherwise the reason they picked.
+            "because": f"you said \u201c{typed[:80]}\u201d" if typed else TIMING_REASONS[reason],
+            "preselect": preselect,
+            "conflicts": {
+                "weekday": feedback_prefs.conflict(user, item["title"], window, weekday, "prefer_not"),
+                "daily": feedback_prefs.conflict(user, item["title"], window, "every", "prefer_not"),
+            },
+        })
+    return rows
 
 
 def validate_alternatives(raw: list, *, infeasible: dict, others: list, rejected: set,
@@ -618,7 +646,7 @@ def _fits(item: dict, *, rejected: set, calendar: dict, taken: list, tz: str) ->
         return False
     if not any(dt.datetime.fromisoformat(g["start"]) <= start
                and end <= dt.datetime.fromisoformat(g["end"]) for g in calendar["gaps"]):
-        return False  # outside free time, or in a part of the day the student avoids
+        return False  # outside free time
     for other in taken:
         if other.get("start") and start < dt.datetime.fromisoformat(other["end"]) and \
                 dt.datetime.fromisoformat(other["start"]) < end:
@@ -651,7 +679,7 @@ def rule_alternative(item: dict, answers: list[dict], *, taken: list, rejected: 
     if reason == "place":
         title = f"Indoor {_lower_first(title)}"
 
-    windows = set(TIME_WINDOWS) - calendar["avoid"] or set(TIME_WINDOWS)
+    windows = set(TIME_WINDOWS)
     if typed:  # "not in the afternoon, mornings are better" shapes this time too
         said = feedback_prefs.detect(typed)
         windows = windows - {p["window"] for p in said if p["stance"] == "avoid"} or windows
@@ -678,12 +706,27 @@ def rule_alternative(item: dict, answers: list[dict], *, taken: list, rejected: 
                      "end": (start + dt.timedelta(minutes=minutes)).isoformat()}
         return _fits(candidate, rejected=rejected, calendar=calendar, taken=taken, tz=tz)
 
-    liked = calendar["prefer"] & windows
-    start = None
-    if liked and when not in TIME_WINDOWS:  # saved "prefer" times first
-        start = _first_slot(days, liked, minutes, prefer, zone, allowed)
-    if start is None:
+    start, note = None, None
+    if when in TIME_WINDOWS:  # the student just named this time: it wins
         start = _first_slot(days, windows, minutes, prefer, zone, allowed)
+    else:  # saved preferences for this activity: preferred, then neutral, then prefer-not
+        activity, _ = feedback_prefs.activity_of(title)
+        for tier in range(3):
+            for day in days:
+                allowed_here = {w for w in windows if feedback_prefs.rank(
+                    calendar.get("prefs", []), activity, day, w)[0] == tier}
+                start = _first_slot([day], allowed_here, minutes, prefer, zone,
+                                    allowed) if allowed_here else None
+                if start:
+                    break
+            if start:
+                break
+        if start:
+            score, decided = feedback_prefs.rank(calendar.get("prefs", []), activity,
+                                                 start.date(), _window_of(start) or "")
+            if score == 2 and decided:
+                note = (f"Couldn\u2019t keep \u201c{feedback_prefs.lower_first(decided['label'])}"
+                        "\u201d: no other free time.")
     because = BECAUSE[reason]
     if start is None:
         return {**item, "id": _next_id(item["id"], round_no), "start": None, "end": None,
@@ -694,7 +737,8 @@ def rule_alternative(item: dict, answers: list[dict], *, taken: list, rejected: 
             "start": start.isoformat(),
             "end": (start + dt.timedelta(minutes=minutes)).isoformat(), "title": title[:90],
             "rationale": because, "revised": True, "repeat": "once", "replaces": item["id"],
-            "com_b": com_b, "needs_calendar_check": False}
+            "com_b": com_b, "needs_calendar_check": False,
+            **({"preference_note": note} if note else {})}
 
 
 def _first_slot(days, windows, minutes, prefer, zone, allowed):

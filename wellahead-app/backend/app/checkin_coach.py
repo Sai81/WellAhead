@@ -35,14 +35,19 @@ OPENING = (
     "Let's look at what got in the way, so the next plan fits you better."
 )
 
+# "Does that come up a lot?" for reasons about timing. "Most {weekday}s" is filled in by the
+# screen from the item's day. Answering weekday or daily saves "prefer not" for that activity.
+HOW_OFTEN = {"one_off": "Just this time", "weekday": "Most {weekday}s", "daily": "Most days"}
+TIMING_BARRIERS = {"schedule_clash", "low_energy"}
+
 BARRIERS = {
     "schedule_clash": {
         "label": "Something else took that time",
         "com_b": "opportunity",
         "reflection": "Your time got claimed by something else. "
                       "That's a schedule problem, not a willpower one.",
-        "question": "Does that time of day usually get taken?",
-        "options": {"usually": "Usually", "one_off": "Just this once"},
+        "question": "Does that come up a lot?",
+        "options": HOW_OFTEN,
         "technique": ("1.2", "Problem solving"),
     },
     "low_energy": {
@@ -50,9 +55,8 @@ BARRIERS = {
         "com_b": "capability",
         "reflection": "Low energy is real information. Matching the plan to when you "
                       "have energy usually works better than pushing through.",
-        "question": "When do you usually have the most energy?",
-        "options": {"morning": "Morning", "midday": "Midday", "afternoon": "Afternoon",
-                    "evening": "Evening"},
+        "question": "Does that come up a lot?",
+        "options": HOW_OFTEN,
         "technique": ("8.7", "Graded tasks"),
     },
     "low_motivation": {
@@ -162,15 +166,16 @@ def _lower_first(text: str) -> str:
 
 def _find_slot(
     gaps: list[dict], days: list[dt.date], zone: ZoneInfo, minutes: int,
-    windows: set[str], prefer: dt.time | None,
+    windows, prefer: dt.time | None,
 ) -> dt.datetime | None:
-    """Earliest day with a free slot in an allowed window, closest to the preferred time."""
+    """Earliest day with a free slot in an allowed window, closest to the preferred time.
+    ``windows`` is a set, or a function from a day to that day's set."""
     span = dt.timedelta(minutes=minutes)
     free = [(dt.datetime.fromisoformat(g["start"]), dt.datetime.fromisoformat(g["end"]))
             for g in gaps]
     for day in days:
         candidates = []
-        for name in windows:
+        for name in (windows(day) if callable(windows) else windows):
             lo, hi = WINDOWS[name]
             cursor = dt.datetime.combine(day, dt.time(lo), zone)
             while cursor + span <= dt.datetime.combine(day, dt.time(hi), zone):
@@ -220,17 +225,10 @@ def suggest(user: str, item: dict, barrier: str, answer: str, clock: reactive.Cl
     windows, prefer = set(WINDOWS), original.time() if original else None
     backup = None
 
-    avoid = feedback_prefs.avoided(user)
-    if windows - avoid:
-        windows -= avoid  # saved "avoid" preferences, unless they would rule out every time
-
     if barrier == "schedule_clash":
-        if answer == "usually" and original:
-            windows -= {_window_of(original)}  # stay as close as possible to the old time
         backup = (f"If that time gets taken again, I'll do a {_round5(minutes / 2)}-minute "
                   "version later that day.")
     elif barrier == "low_energy":
-        windows, prefer = {answer}, None  # the student just named this time: it wins
         minutes = _round5(minutes / 2)
         title = _with_minutes(title, minutes)
         backup = "If I'm still tired, I'll do just 5 minutes and stop there."
@@ -255,13 +253,17 @@ def suggest(user: str, item: dict, barrier: str, answer: str, clock: reactive.Cl
             minutes = _round5(minutes - 5)
             title = _with_minutes(title, minutes)
 
-    liked = feedback_prefs.preferred(user) & windows
-    if liked and barrier != "low_energy":  # saved "prefer" times first, then anything allowed
-        start, fit = _plan_next(user, item, minutes, liked, prefer, clock, scenario)
-        if start is None and fit != "flexible":
-            start, fit = _plan_next(user, item, minutes, windows, prefer, clock, scenario)
-    else:
-        start, fit = _plan_next(user, item, minutes, windows, prefer, clock, scenario)
+    # Saved preferences for this activity (including one just saved from "Does that come up a
+    # lot?"): preferred times first, then neutral, then prefer-not.
+    prefs = feedback_prefs.list_preferences(user)
+    activity, _ = feedback_prefs.activity_of(item["title"])
+    start, fit = None, "no_slot"
+    for tier in range(3):
+        start, fit = _plan_next(user, item, minutes, lambda day, t=tier: {
+            w for w in windows if feedback_prefs.rank(prefs, activity, day, w)[0] == t},
+            prefer, clock, scenario)
+        if start is not None or fit == "flexible":
+            break
     end = start + dt.timedelta(minutes=minutes) if start else None
     action = f"I'll start my {_lower_first(title)}"
     if start:
@@ -283,30 +285,24 @@ def suggest(user: str, item: dict, barrier: str, answer: str, clock: reactive.Cl
 # ---------------------------------------------------------------- storage
 
 
-def learned_preferences(user: str, item: dict, barrier: str, answer: str, note: str | None,
-                        tz: str) -> list[dict]:
-    """Timing preferences the check-in answers point to, for the student to confirm.
+def save_how_often(user: str, item: dict, barrier: str, answer: str, tz: str,
+                   now: dt.datetime) -> list[dict]:
+    """ "Most <weekday>s" or "Most days" after a timing reason saves "prefer not" for that
+    activity at that part of the day. "Just this time" saves nothing."""
+    if barrier not in TIMING_BARRIERS or answer not in {"weekday", "daily"} or not item.get("start"):
+        return []
+    start = dt.datetime.fromisoformat(item["start"]).astimezone(ZoneInfo(tz))
+    window = _window_of(start)
+    if not window:
+        return []
+    days = feedback_prefs.WEEKDAYS[start.weekday()] if answer == "weekday" else "every"
+    return [feedback_prefs.save(user, item["title"], window, days, "prefer_not", "asked", now)]
 
-    - "Something else took that time" + "Usually" -> avoid that part of the day
-    - "I was too tired" -> avoid that item's part of the day, and prefer the part of the
-      day they say they have the most energy
-    - a note that names a part of the day ("afternoons never work") -> what it says
-    Preferences already saved the same way are left out; a change says what it replaces.
-    """
-    found: dict[str, str] = {}
-    if barrier == "schedule_clash" and answer == "usually" and item.get("start"):
-        window = _window_of(dt.datetime.fromisoformat(item["start"]).astimezone(ZoneInfo(tz)))
-        if window:
-            found[window] = "avoid"
-    if barrier == "low_energy" and item.get("start"):  # too tired at that time of day
-        window = _window_of(dt.datetime.fromisoformat(item["start"]).astimezone(ZoneInfo(tz)))
-        if window and window != answer:
-            found[window] = "avoid"
-    if barrier == "low_energy" and answer in WINDOWS:
-        found.setdefault(answer, "prefer")
-    for p in feedback_prefs.detect(note) if note else []:
-        found.setdefault(p["window"], p["stance"])
-    return feedback_prefs.offer(user, found)
+
+def _reflected(user: str, session_id: str, item_id: str) -> bool:
+    with transaction(database()) as db:
+        return db.execute("SELECT 1 FROM plan_reflections WHERE user_id = ? AND session_id = ? "
+                          "AND item_id = ?", (user, session_id, item_id)).fetchone() is not None
 
 
 def reflect(user: str, body: ReflectInput, clock: reactive.Clock) -> dict:
@@ -327,6 +323,10 @@ def reflect(user: str, body: ReflectInput, clock: reactive.Clock) -> dict:
     code, name = TECHNIQUE_BY_ANSWER.get((body.barrier, body.answer), spec["technique"])
     if (body.barrier, body.answer) == ("low_motivation", "not_priority"):
         code, name = None, None
+    # Before anything is stored, so a repeat answer can't save twice (the insert below is unique).
+    if _reflected(user, body.session_id, body.item_id):
+        raise CheckInError("already_reflected", "You already answered for this item.", 409)
+    saved = save_how_often(user, item, body.barrier, body.answer, clock.timezone, clock.now)
     suggestion = suggest(user, item, body.barrier, body.answer, clock, body.calendar_scenario)
     reflection_id = secrets.token_urlsafe(12)
     try:
@@ -350,9 +350,7 @@ def reflect(user: str, body: ReflectInput, clock: reactive.Clock) -> dict:
     return {
         "reflection_id": reflection_id,
         "item_id": body.item_id,
-        "suggested_preferences": learned_preferences(
-            user, item, body.barrier, body.answer, outcomes[body.item_id].get("note"),
-            clock.timezone),
+        "saved_preferences": saved,
         "com_b": com_b,
         "technique": {"code": code, "name": name} if code else None,
         "message": message,

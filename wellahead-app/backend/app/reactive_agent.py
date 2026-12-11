@@ -253,9 +253,10 @@ Rules:
   Set repeat to "once" for timed items. For flexible activities, set start and end to null.
 - Don't repeat an approach the student said didn't work. No medical advice, no targets that
   promise to restore a metric.
-- Follow the student's saved timing preferences: never place an item in a part of the day
-  they avoid, and use a part of the day they prefer when one is free (morning 8-11,
-  midday 11-14, afternoon 14-17, evening 17-20).
+- Follow the student's saved timing preferences. Each is for one activity, a part of the day
+  (morning 8-11, midday 11-14, afternoon 14-17, evening 17-20) and every day or one weekday.
+  For that activity, use a "prefer" time when one is free, and a "prefer_not" time only if
+  nothing else is free. A weekday preference beats an every-day one.
 
 Data (JSON):
 {json.dumps(data, indent=2)}

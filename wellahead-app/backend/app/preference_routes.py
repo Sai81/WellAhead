@@ -34,8 +34,16 @@ def save():
     return feedback_prefs.save_preference(g.user_id, body, _clock().now)
 
 
-@blueprint.delete("/<window>")
-def remove(window: str):
-    if not feedback_prefs.delete_preference(g.user_id, window, _clock().now):
+@blueprint.post("/conflict")
+def conflict():
+    """The saved preference this one would change, so the screen can warn before saving."""
+    body = feedback_prefs.PreferenceInput.model_validate(request.get_json())
+    return {"replaces": feedback_prefs.conflict(g.user_id, body.title, body.window, body.days,
+                                                body.stance)}
+
+
+@blueprint.delete("/<activity>/<window>/<days>")
+def remove(activity: str, window: str, days: str):
+    if not feedback_prefs.delete_preference(g.user_id, activity, window, days, _clock().now):
         return {"error": {"code": "not_found", "message": "That preference is not saved."}}, 404
-    return {"deleted": window}
+    return {"deleted": {"activity": activity, "window": window, "days": days}}

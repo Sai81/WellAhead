@@ -10,9 +10,30 @@
 .fb-if-then { font-weight: 600; }
 .fb-suggestion .rx-start { display: flex; gap: .5rem; align-items: center; margin-top: .35rem; }
 
-/* Saved timing preferences */
-.fb-pref-list { display: flex; flex-wrap: wrap; gap: .35rem; list-style: none; margin: 0; padding: 0; }
-.fb-pref { display: inline-flex; align-items: center; gap: .25rem; font-size: .78rem; background: #eef3ea; border-radius: 999px; padding: .2rem .6rem; }
+/* Timing preferences: profile panel, "how often" box, notes */
+.connection .fb-previous summary::after { content: none; }
+.connection .fb-previous summary { list-style: revert; }
+.profile-button { padding: .35rem; border-radius: 50%; line-height: 0; }
+.profile-menu { width: min(22rem, calc(100vw - 2rem)); }
+.fb-profile { display: grid; gap: .5rem; }
+.fb-profile h2 { margin: 0; font-size: 1rem; }
+.fb-profile h3 { margin: 0 0 .25rem; font-size: .82rem; }
+.fb-profile p { margin: 0; }
+.fb-pref-group { display: grid; gap: .2rem; }
+.fb-pref-list { display: grid; gap: .3rem; list-style: none; margin: 0; padding: 0; }
+.connection-menu .fb-pref-list li { justify-content: space-between; }
+.fb-pref { display: flex; align-items: center; justify-content: space-between; gap: .4rem; font-size: .8rem; border-radius: .5rem; padding: .3rem .55rem; }
+.fb-pref.fb-prefer { background: #eef3ea; }
+.fb-pref.fb-prefer_not { background: #f7f1e8; }
 .fb-pref button { padding: 0 .15rem; min-height: 0; font-size: .75rem; }
-.fb-saved h2 { margin: 0; }
-.fb-saved p { margin: .1rem 0 .45rem; }
+.fb-previous summary { cursor: pointer; color: var(--muted); }
+.fb-previous ul { list-style: none; padding: 0; margin: .3rem 0 0; display: grid; gap: .2rem; }
+.connection-menu .fb-previous li { display: block; }
+.fb-how-often { display: grid; gap: .6rem; border: 1px solid var(--line, #d9e0d6); border-radius: .75rem; padding: .8rem; margin-top: .75rem; }
+.fb-how-often h3 { margin: 0; font-size: .95rem; }
+.fb-how-often ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .7rem; }
+.fb-how-often li { display: grid; gap: .35rem; }
+.fb-how-often p { margin: 0; }
+.fb-how-often > .rx-primary { justify-self: start; }
+.fb-saved-note { margin: .5rem 0 0; color: var(--muted); }
+.fb-pref-note { margin: .2rem 0 0; color: #8a5a00; }

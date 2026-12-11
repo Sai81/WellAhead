@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { write, type Session } from '../api'
 import { itemWhen } from './format'
-import { RememberPreferences } from '../feedback/preferences'
+import { HowOftenBox } from '../feedback/preferences'
 import type { ScheduleLoop } from '../feedback/useScheduleLoop'
 import type { ItemStatus, Phase } from './reactiveState'
-import type { Answer, DetectedPreference, PlanItem, ScheduleQuestion, StartResponse } from './types'
+import type { Answer, PlanItem, ScheduleQuestion, StartResponse } from './types'
 
 // COM-B component a new time addresses, in plain words.
 const ADDRESSES = {
@@ -35,9 +35,9 @@ export function PlanCard({ items, status, phase: journeyPhase, started, session,
   startLabel?: string
 }) {
   const phase = loop.phaseFor(journeyPhase)
-  const { round, answers, canSend, roundsDone, preferences, undecided, infeasible } = loop
+  const { round, answers, canSend, roundsDone, timingReasons, undecided, infeasible } = loop
   const onPick = loop.pick, onFreeText = loop.setText, onSend = loop.send
-  const onContinue = loop.continueReview, onPreferencesDone = loop.clearPreferences
+  const onContinue = loop.continueReview, onReasonsDone = loop.clearTimingReasons
   const { today, timezone } = session
   const followUp = started && new Intl.DateTimeFormat(undefined, {
     timeZone: timezone, weekday: 'long', hour: 'numeric', minute: '2-digit',
@@ -65,6 +65,7 @@ export function PlanCard({ items, status, phase: journeyPhase, started, session,
             <div className="rx-what">
               <h3>{item.title}{item.replaces && state === 'pending' && <span className="rx-new">New time</span>}</h3>
               <p className="muted small">{item.rationale}</p>
+              {item.preference_note && <p className="fb-pref-note small">{item.preference_note}</p>}
               {item.com_b && <p className="rx-addresses small">{ADDRESSES[item.com_b]}</p>}
               {item.needs_calendar_check && <p className="warning small">Calendar unavailable: check this time yourself.</p>}
             </div>
@@ -85,7 +86,7 @@ export function PlanCard({ items, status, phase: journeyPhase, started, session,
       })}
     </ul>
 
-    {preferences.length > 0 && phase === 'started' && <RememberPreferences preferences={preferences} session={session} onDone={onPreferencesDone} />}
+    {timingReasons.length > 0 && phase === 'started' && <HowOftenBox reasons={timingReasons} session={session} onDone={onReasonsDone} />}
 
     {(reviewing || busy || answering) && <div className="rx-start">
       {answering || phase === 'round_working'

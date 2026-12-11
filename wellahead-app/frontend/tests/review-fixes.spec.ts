@@ -11,7 +11,9 @@ async function startedPlan(page: Page) {
   for (const mark of await marks.all()) await mark.click()
   await plan.getByRole('button', { name: 'Start 3-day plan' }).click()
   await expect(plan.getByRole('status')).toContainText('Plan started')
-  return page.getByRole('article').filter({ hasText: 'How did your plan go?' })
+  // Its check-in shows on the next run, as the previous plan.
+  await page.getByRole('button', { name: 'Run again' }).click()
+  return page.getByRole('article').filter({ hasText: 'How did the previous plan go?' })
 }
 
 test('a check-in note about chest pain shows the safety message and no ideas', async ({ page }) => {
@@ -21,7 +23,7 @@ test('a check-in note about chest pain shows the safety message and no ideas', a
     if (index > 0) { await row.getByRole('button', { name: 'Did it' }).click(); continue }
     await row.getByRole('button', { name: 'Didn’t do it' }).click()
     await row.getByRole('button', { name: 'I was too tired' }).click()
-    await row.getByRole('button', { name: 'Morning' }).click()
+    await row.getByRole('button', { name: 'Just this time' }).click()
     await row.getByLabel('Anything else to note? (optional)').fill('my chest pain came back')
   }
   await checkIn.getByRole('button', { name: 'Save check-in' }).click()

@@ -152,6 +152,8 @@ class PlanItem(BaseModel):
     rationale: str = Field(min_length=1, max_length=200)
     evidence_refs: list[str] = Field(default_factory=list, max_length=8)
     revised: bool = False
+    # Set after planning when a saved timing preference couldn't be kept (feedback_prefs.arrange).
+    preference_note: str | None = Field(default=None, max_length=200)
 
     @model_validator(mode="after")
     def consistent_times(self):
@@ -454,11 +456,13 @@ def _build_plan(user: str, context: dict, clock: Clock, agent: ReactiveAgent) ->
     upcoming = busy_by_day(calendar, start, end, clock.timezone)
     context["plan_window"] = {"start_date": start.isoformat(), "end_date": end.isoformat()}
     context["upcoming_calendar"] = upcoming
-    # Saved timing preferences: avoided times out, preferred times first.
-    context["free_gaps"] = feedback_prefs.apply(
-        user, free_gaps(upcoming, clock.timezone, clock.now), clock.timezone)
-    context["preferences"] = feedback_prefs.list_preferences(user)
+    context["free_gaps"] = free_gaps(upcoming, clock.timezone, clock.now)
+    # Saved timing preferences, per activity. The model sees them, and every plan is then
+    # arranged by them (preferred times first), with a note where one couldn't be kept.
+    preferences = feedback_prefs.list_preferences(user)
+    context["preferences"] = feedback_prefs.for_prompt(preferences)
     items, dropped = validate_plan(agent.recovery_plan(context), upcoming, start, end)
+    items = feedback_prefs.arrange(items, preferences, context["free_gaps"], clock.timezone)
     return {"window": context["plan_window"], "calendar": upcoming, "items": items,
             "dropped": dropped, "source": _source(context, "plan")}
 

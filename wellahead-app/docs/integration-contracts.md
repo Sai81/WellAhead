@@ -86,7 +86,7 @@ How the questions and new times work:
 
 ## After-plan check-in
 
-Once a started reactive plan reaches its check-in time (7pm on the plan's last day, `reactive.follow_up_time`), Back on track shows **"How did your plan go?"** (`backend/app/checkin.py`, `checkin_coach.py`, `checkin_routes.py`, migrations 008 and 009; screen side `frontend/src/feedback/CheckInCard.tsx`). Demo mode shows it straight after the plan starts.
+Once a started plan reaches its check-in time (7pm on the plan's last day, `reactive.follow_up_time`), **"How did the previous plan go?"** appears at the bottom of that plan's screen: Back on track for reactive plans, Look ahead for proactive ones (`backend/app/checkin.py`, `checkin_coach.py`, `checkin_routes.py`, migrations 008 and 009; screen side `frontend/src/feedback/CheckInCard.tsx`). The plan started in the run on screen is not shown; it appears as the previous plan on the next run. Demo mode shows it on the next run without waiting for the check-in time.
 
 1. **How each item went.** For each item the student picks *Did it* or *Didn't do it* (saved as `done` or `skipped`). `POST /api/v1/feedback/outcomes` saves them, once per plan.
 2. **Missed items.** A self-compassion opening line appears, then **"What got in the way?"** opens inside that item. Each option is a COM-B barrier:
@@ -94,31 +94,36 @@ Once a started reactive plan reaches its check-in time (7pm on the plan's last d
    - *I was too tired*: capability
    - *I wasn't feeling it*: motivation
    - *The place or weather didn't work*: opportunity
-3. **Reflection and follow-up.** After the barrier, a one-line reflection in motivational-interviewing style, then one follow-up question tied to a BCT Taxonomy v1 technique: problem solving (1.2), graded tasks (8.7), social support (3.1) or restructuring the environment (12.1).
-4. **Done items.** An affirmation, then an optional "How should it go next time?" (keep it the same, a bit longer, a bit easier).
-5. **Learned preferences.** The check-in also looks for a timing preference (`checkin_coach.learned_preferences`): *Something else took that time* + *Usually* means avoid that item's part of the day; *I was too tired* means avoid that item's part of the day and prefer the part of the day with the most energy; and a note such as *"evenings never work for me"* is read with `detect`. Anything already saved the same way is not offered again; one that would change a saved preference says so (`replaces`). The suggestion card asks **"Remember … for future plans?"** with **Save** or **No thanks**.
-6. **Suggestions.** After saving, `POST /api/v1/feedback/reflect` turns each set of answers into a suggestion for next time. Each suggestion has an if-then plan (implementation intention), a backup plan for the same barrier (coping planning), a time checked against the calendar (`fit`: `fits`, `unknown`, `no_slot` or `flexible`), and the technique it is based on. The student picks **I’ll try this** or **Not for me**; the choice is recorded and does not change later plans (`POST /api/v1/feedback/suggestions/<id>/decision`). *It's not a priority right now* drops the item, respecting autonomy.
+3. **Reflection and follow-up.** After the barrier, a one-line reflection in motivational-interviewing style, then one follow-up question tied to a BCT Taxonomy v1 technique: problem solving (1.2), graded tasks (8.7), social support (3.1) or restructuring the environment (12.1). For the two reasons about timing (*Something else took that time*, *I was too tired*), the follow-up is **"Does that come up a lot?"**: *Just this time*, *Most Tuesdays* (the item's weekday) or *Most days*. The last two save **prefer not** for that activity at that part of the day (see *Timing preferences*). If that would change a saved preference, a warning shows under the question before saving (`timing.conflicts` on each check-in item).
+4. **Done items.** An affirmation, then an optional "How should it go next time?" (keep it the same, a bit longer, a bit easier). Each *Did it* also counts toward learning a **prefer** (see *Timing preferences*).
+5. **Suggestions.** After saving, `POST /api/v1/feedback/reflect` turns each set of answers into a suggestion for next time. Each suggestion has an if-then plan (implementation intention), a backup plan for the same barrier (coping planning), a time checked against the calendar (`fit`: `fits`, `unknown`, `no_slot` or `flexible`) and following the activity's saved preferences, and the technique it is based on. The student picks **I’ll try this** or **Not for me**; the choice is recorded and does not change later plans (`POST /api/v1/feedback/suggestions/<id>/decision`). *It's not a priority right now* drops the item, respecting autonomy. A preference saved from "Does that come up a lot?" shows on the suggestion as *Saved for future plans: …*.
 
 | Route | Returns |
 |---|---|
-| `GET checkins` | Started plans with no outcomes yet, with `follow_up_at` and `due` |
-| `POST outcomes` | `{"status": "saved", "done", "total"}`, or `{"status": "safety", "message"}` when a note mentions illness or self-harm (nothing is stored) |
-| `GET questions` | The question catalog: opening line, barriers (label, COM-B, reflection, follow-up question and options) and the done-item question |
-| `POST reflect` | `reflection_id`, `com_b`, `technique`, `message`, `suggestion` (or `null`) and `suggested_preferences` |
+| `GET checkins?journey=reactive\|proactive` | Started plans with no outcomes yet, with `follow_up_at`, `due`, and each item's `timing` (`window`, `weekday`, `conflicts`) |
+| `POST outcomes` | `{"status": "saved", "done", "total", "learned"}`, or `{"status": "safety", "message"}` when a note mentions illness or self-harm (nothing is stored). Body takes `journey`. |
+| `GET questions` | The question catalog: opening line, barriers (label, COM-B, reflection, follow-up question and options; `Most {weekday}s` is filled in by the screen) and the done-item question |
+| `POST reflect` | `reflection_id`, `com_b`, `technique`, `message`, `suggestion` (or `null`) and `saved_preferences` |
 | `POST suggestions/<id>/decision` | The saved decision (`kept` or `dismissed`) |
 
 ## Timing preferences
 
-Students can save parts of the day to keep plans out of, or put them in (`backend/app/feedback_prefs.py`, `preference_routes.py`, migration 010; screen side `frontend/src/feedback/preferences.tsx` and the plan card).
+Preferences are per activity and always soft: plans try them, and say when one couldn't be kept (`backend/app/feedback_prefs.py`, `preference_routes.py`, migration 013, which replaces 010 and 011; screen side `frontend/src/feedback/preferences.tsx`).
 
-- **Where they come from.** In the schedule feedback loop, a typed reason such as *"I don't like walking in the afternoon"* is checked with `detect`. Time words (morning, midday or lunch, afternoon, evening or night) plus negation ("don't like", "too tired") mean `avoid`. Liking or availability words ("rather", "better", "free", "more energy") mean `prefer`, and "not busy" or "no classes" count as free. A reason that names a time of day is treated as a timing (opportunity) barrier. Tapped reasons count too: *I'll be too tired then* or *I won't feel like it then* means avoid that item's part of the day, and a time picked under "Which time would suit you better?" means prefer it. The alternatives reply carries `detected_preferences`; the plan card collects them across rounds and asks **"Remember … for future plans?"** with **Save** or **No thanks** once, after the schedule is confirmed (step j).
-- **Where they come from (check-in).** See *Learned preferences* in the after-plan check-in above.
-- **Where they apply.** `feedback_prefs.apply` runs when **any new plan is built**, in both `reactive.py` and `proactive.py`: saved `avoid` windows are cut out of the free gaps, and on days where a `prefer` window is free only that window is kept (a day is never emptied). The saved list is also passed to the model in the Back on track and Look ahead planning prompts, which say to follow it, and in both schedule feedback prompts. The schedule loop's rule-based new times and check-in suggestions try preferred windows first.
-- **Where they show.** Both screens list saved preferences in the sidebar under **"Your timing preferences"**, each with a remove button, and a short *Before:* line for preferences that were changed.
+- **What a preference is.** An activity, a part of the day (morning 8–11, midday 11–2, afternoon 2–5, evening 5–8), and every day or one weekday, with a stance: **prefer** or **prefer not**. For example *Prefer mornings for walks* or *Prefer not Tuesday evenings for walks*. The activity comes from the plan item's title (`activity_of`): walk, run, workout, stretch, sleep, wind-down, meditation, or the item's own title.
+- **Prefer not: from a reason about timing, and the student's answer.**
+  - *While fixing a plan.* A "why" answer about timing (booked, travelling, too tired, won't feel like it), or a typed reason that names a part of the day, comes back in `timing_reasons` on each alternatives reply. The plan card collects them across rounds and, once the plan is confirmed (step j), asks one box: **"Does any of this come up a lot?"**, one row per item, *Just this time* preselected. A typed reason that names the item's weekday or says "always"/"usually" preselects that answer.
+  - *At check-in.* The "Does that come up a lot?" follow-up (above).
+  - *Just this time* saves nothing.
+- **Prefer: learned from what worked.** After *Did it* on two different plans for the same activity at the same part of the day, `record_success` saves **prefer** on its own (for that weekday if both were on it). It never replaces a saved *prefer not*. The check-in says *Noted from what worked: …*.
+- **Conflicts.** A weekday preference beats an every-day one for the same part of the day. For the same activity, part of the day and days, the newest wins: the screen warns before saving (`POST preferences/conflict`), and the old one moves to `previous_activity_preferences`.
+- **Where they apply.** Both planning prompts get the list (`for_prompt`) with the rule. Every new plan, in both `reactive.py` and `proactive.py`, then goes through `arrange`: each timed item moves to the best free time on its own day (prefer, then neutral, then prefer not, closest to the original time). If a preference can't be kept the item keeps a time and gets a `preference_note`, shown on the plan card (*Couldn't keep "prefer mornings for walks": no free time then that day.*). The schedule loop's rule-based new times and check-in suggestions use the same order.
+- **Where they show.** The profile button in the header opens **Your preferences**: current ones grouped by activity (learned ones marked), each removable, and a collapsed **Previous** list of changed or removed ones.
 
 | Route | Body | Returns |
 |---|---|---|
-| `GET /api/v1/feedback/preferences` | | `{"preferences": [{"window", "stance", "label", "note"}], "previous": [{…, "replaced_at", "replaced_by"}]}` |
-| `POST /api/v1/feedback/preferences` | `{"window": "morning" \| "midday" \| "afternoon" \| "evening", "stance": "avoid" \| "prefer", "note"?}` | The saved preference. One current stance per window; a different earlier one moves to `previous` (migration 011). |
-| `DELETE /api/v1/feedback/preferences/<window>` | | `{"deleted"}` or 404. The removed one moves to `previous` with `replaced_by: null`. |
-| `POST /api/v1/feedback/preferences/detect` | `{"text"}` | `{"matches": [{"window", "stance", "label"}]}` |
+| `GET /api/v1/feedback/preferences` | | `{"preferences": [{"activity", "activity_label", "window", "days", "stance", "source", "label"}], "previous": [{…, "replaced_at", "replaced_by"}]}` |
+| `POST /api/v1/feedback/preferences` | `{"title", "window", "days": "every" \| weekday, "stance": "prefer" \| "prefer_not"}` | The saved preference, with `replaces` when it changed one |
+| `POST /api/v1/feedback/preferences/conflict` | same as above | `{"replaces": label or null}`, for the warning before saving |
+| `DELETE /api/v1/feedback/preferences/<activity>/<window>/<days>` | | `{"deleted"}` or 404. The removed one moves to `previous` with `replaced_by: null`. |
+| `POST /api/v1/feedback/preferences/detect` | `{"text"}` | `{"matches": [{"window", "stance"}]}` (parts of the day named in a typed reason) |

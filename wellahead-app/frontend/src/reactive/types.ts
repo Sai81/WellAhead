@@ -1,3 +1,4 @@
+import type { TimingReason } from '../feedback/preferences'
 // Shapes returned by /api/v1/reactive/* (backend/app/reactive.py).
 import type { Metric } from '../api'
 
@@ -68,6 +69,8 @@ export type PlanItem = {
   // Set on an alternative from the schedule feedback loop.
   replaces?: string
   com_b?: 'capability' | 'opportunity' | 'motivation'
+  // Set when a saved timing preference couldn't be kept for this item.
+  preference_note?: string
 }
 
 /** A schedule feedback question: why a time isn't feasible, with COM-B-tagged options. */
@@ -84,10 +87,9 @@ export type ScheduleQuestionsResponse =
   | { status: 'questions'; round_id: string; round: number; questions: ScheduleQuestion[]; source: Source }
   | { status: 'round_limit'; round: number; items: PlanItem[] }
 
-export type DetectedPreference = { window: string; stance: 'avoid' | 'prefer'; label: string; replaces?: string | null }
 
 export type ScheduleAlternativesResponse =
-  | { status: 'alternatives'; round: number; alternatives: PlanItem[]; source: Source; detected_preferences: DetectedPreference[] }
+  | { status: 'alternatives'; round: number; alternatives: PlanItem[]; source: Source; timing_reasons: TimingReason[] }
   | { status: 'safety'; message: string }
 
 export type Plan = {

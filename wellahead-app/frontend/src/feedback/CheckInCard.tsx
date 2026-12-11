@@ -1,18 +1,22 @@
 import { useEffect, useState } from 'react'
 import { api, write, type Session } from '../api'
 import { itemWhen } from '../reactive/format'
-import { RememberPreferences } from './preferences'
+import { PREFERENCES_CHANGED, lowerFirst, type SavedPreference } from './preferences'
 import type { PlanItem } from '../reactive/types'
 import './feedback.css'
 
 type Outcome = 'done' | 'skipped' | 'did_not_fit'
+
+/** Where a timed item sat, and the saved preference each "how often" answer would change. */
+type Timing = { window: string; weekday: string; conflicts: { weekday: string | null; daily: string | null } }
+type CheckInItem = PlanItem & { timing?: Timing | null }
 
 export type CheckIn = {
   journey: 'reactive' | 'proactive'
   session_id: string
   follow_up_at: string
   due: boolean
-  items: PlanItem[]
+  items: CheckInItem[]
 }
 
 type Option = { id: string; label: string }
@@ -34,7 +38,7 @@ type Reflection = {
   technique: { code: string; name: string } | null
   message: string
   suggestion: Suggestion | null
-  suggested_preferences?: { window: string; stance: 'avoid' | 'prefer'; label: string; replaces?: string | null }[]
+  saved_preferences?: SavedPreference[]  // from "Does that come up a lot?"
 }
 type Decision = 'kept' | 'dismissed'
 
@@ -60,13 +64,19 @@ function problemText(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback
 }
 
-/** Started plans waiting for "How did it go?". Reloads whenever `refreshKey` changes. */
-export function CheckIns({ session, refreshKey }: { session: Session; refreshKey: string }) {
+/**
+ * "How did the previous plan go?" for one screen's started plans (`journey`), shown at the
+ * bottom of that screen. Reloads whenever `refreshKey` changes.
+ */
+export function CheckIns({ session, refreshKey, journey, exclude }: {
+  session: Session; refreshKey: string; journey: 'reactive' | 'proactive'
+  exclude?: string | null  // the plan from the run on screen, which isn't "previous" yet
+}) {
   const [checkins, setCheckins] = useState<CheckIn[]>([])
   const [catalog, setCatalog] = useState<Catalog | null>(null)
 
   useEffect(() => {
-    api<{ checkins: CheckIn[] }>('/feedback/checkins')
+    api<{ checkins: CheckIn[] }>(`/feedback/checkins?journey=${journey}`)
       // The server drops a plan once its outcomes are saved. Keep cards already on screen, so
       // the student can still read and finish their suggestions.
       .then(res => setCheckins(current => {
@@ -75,14 +85,14 @@ export function CheckIns({ session, refreshKey }: { session: Session; refreshKey
         return [...added, ...current.map(c => latest.get(c.session_id) ?? c)]
       }))
       .catch(() => undefined)  // keep what is already shown
-  }, [refreshKey])
+  }, [refreshKey, journey])
 
   useEffect(() => {
     api<Catalog>('/feedback/questions').then(setCatalog).catch(() => setCatalog(null))
   }, [])
 
   // Real check-ins wait for the follow-up time. Demo mode shows them early for testing.
-  const shown = checkins.filter(c => c.due || session.mode === 'demo')
+  const shown = checkins.filter(c => (c.due || session.mode === 'demo') && c.session_id !== exclude)
   return <>{shown.map(c =>
     <CheckInCard key={c.session_id} checkin={c} session={session} catalog={catalog} />)}</>
 }
@@ -104,6 +114,7 @@ export function CheckInCard({ checkin, session, catalog }:
   const [decisions, setDecisions] = useState<Record<string, Decision>>({})
   const [problem, setProblem] = useState<string | null>(null)
   const [safety, setSafety] = useState<string | null>(null)
+  const [learned, setLearned] = useState<SavedPreference[]>([])
 
   const missed =(id: string) => outcomes[id] !== undefined && outcomes[id] !== 'done'
   // Missed items need both questions answered when the catalog loaded. Done items: optional.
@@ -136,7 +147,7 @@ export function CheckInCard({ checkin, session, catalog }:
     setProblem(null)
     try {
       if (!outcomesSaved) {
-        const saved = await write<{ status: 'saved' | 'safety'; message?: string }>(
+        const saved = await write<{ status: 'saved' | 'safety'; message?: string; learned?: SavedPreference[] }>(
           '/feedback/outcomes', 'POST', session, {
             journey: checkin.journey,
             session_id: checkin.session_id,
@@ -146,6 +157,8 @@ export function CheckInCard({ checkin, session, catalog }:
           })
         if (saved.status === 'safety') return setSafety(saved.message ?? '')
         setOutcomesSaved(true)
+        setLearned(saved.learned ?? [])
+        if (saved.learned?.length) window.dispatchEvent(new Event(PREFERENCES_CHANGED))
       }
       const collected = { ...results }
       for (const item of checkin.items) {
@@ -155,6 +168,7 @@ export function CheckInCard({ checkin, session, catalog }:
           barrier: missed(item.id) ? barriers[item.id] : 'done', answer: answers[item.id],
         })
         setResults({ ...collected })
+        if (collected[item.id].saved_preferences?.length) window.dispatchEvent(new Event(PREFERENCES_CHANGED))
       }
       setPhase(Object.keys(collected).length ? 'suggestions' : 'finished')
     } catch (error) {
@@ -186,6 +200,7 @@ export function CheckInCard({ checkin, session, catalog }:
         Thanks — saved. You did {done} of {checkin.items.length}.
         {kept > 0 && ` ${kept} ${kept === 1 ? 'idea' : 'ideas'} to try.`}
       </p>
+      <Learned learned={learned} />
     </article>
   }
 
@@ -202,6 +217,7 @@ export function CheckInCard({ checkin, session, catalog }:
             onDecide={d => decide(r, d)} />
         </li>)}
       </ul>
+      <Learned learned={learned} />
       {problem && <p className="warning small" role="alert">{problem}</p>}
       <div className="rx-start">
         <button type="button" className="rx-primary" disabled={!allDecided}
@@ -214,7 +230,7 @@ export function CheckInCard({ checkin, session, catalog }:
   const locked = phase === 'saving' || outcomesSaved
   return <article className="panel rx-card rx-plan" aria-labelledby={`ci-${checkin.session_id}`}>
     <div className="section-heading">
-      <h2 id={`ci-${checkin.session_id}`}>How did your plan go?</h2>
+      <h2 id={`ci-${checkin.session_id}`}>How did the previous plan go?</h2>
       {!checkin.due && <p className="muted small">Demo: shown before the check-in time</p>}
     </div>
     {anyMissed && catalog && <p className="fb-opening">{catalog.opening}</p>}
@@ -243,8 +259,9 @@ export function CheckInCard({ checkin, session, catalog }:
           </div>}
 
           {missed(item.id) && barrier && <FollowUp reflection={barrier.reflection} question={barrier.question}
-            options={barrier.options} selected={answers[item.id]} disabled={locked}
+            options={withWeekday(barrier.options, item)} selected={answers[item.id]} disabled={locked}
             onPick={answer => toggleAnswer(item.id, answer)} />}
+          {missed(item.id) && <ChangeWarning item={item} answer={answers[item.id]} />}
 
           {outcomes[item.id] === 'done' && catalog && <FollowUp reflection={catalog.done.reflection}
             question={`${catalog.done.question} (optional)`} options={catalog.done.options}
@@ -282,21 +299,47 @@ function FollowUp({ reflection, question, options, selected, disabled, onPick }:
   </div>
 }
 
-function Remember({ result, session }: { result: Reflection; session: Session }) {
-  const [answer, setAnswer] = useState<boolean | null>(null)
-  const prefs = result.suggested_preferences ?? []
-  if (prefs.length === 0) return null
-  if (answer !== null) {
-    return <p className="small" role="status">{answer ? 'Saved. Future plans will use this.' : 'Not saved.'}</p>
-  }
-  return <RememberPreferences preferences={prefs} session={session} onDone={setAnswer} />
+const WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' })
+
+/** "Most {weekday}s" becomes "Most Tuesdays" for the item's own day. */
+function withWeekday(options: Option[], item: CheckInItem): Option[] {
+  const day = item.timing?.weekday
+    ? item.timing.weekday[0].toUpperCase() + item.timing.weekday.slice(1)
+    : WEEKDAY.format(new Date(`${item.date}T12:00:00Z`))
+  return options.map(o => ({ ...o, label: o.label.replace('{weekday}', day) }))
+}
+
+/** Shown before saving when an answer would change a saved preference (the newest wins). */
+function ChangeWarning({ item, answer }: { item: CheckInItem; answer?: string }) {
+  const replaces = answer === 'weekday' || answer === 'daily' ? item.timing?.conflicts[answer] : null
+  if (!replaces) return null
+  return <p className="warning small">This changes your saved “{lowerFirst(replaces)}”.</p>
+}
+
+/** "Saved for future plans: …" under a suggestion. */
+function Saved({ result }: { result: Reflection }) {
+  const saved = result.saved_preferences ?? []
+  if (!saved.length) return null
+  return <p className="fb-saved-note small" role="status">
+    Saved for future plans: {saved.map(p => lowerFirst(p.label)).join(', ')}.
+    {' '}You can change this in your profile.
+  </p>
+}
+
+/** "Noted: …" for preferences learned from what worked. */
+function Learned({ learned }: { learned: SavedPreference[] }) {
+  if (!learned.length) return null
+  return <p className="fb-saved-note small" role="status">
+    Noted from what worked: {learned.map(p => lowerFirst(p.label)).join(', ')}.
+    {' '}You can change this in your profile.
+  </p>
 }
 
 function SuggestionCard({ result, session, decision, onDecide }: {
   result: Reflection; session: Session; decision?: Decision; onDecide: (decision: Decision) => void
 }) {
   const s = result.suggestion
-  if (!s) return <div className="fb-suggestion"><p>{result.message}</p><Remember result={result} session={session} /></div>
+  if (!s) return <div className="fb-suggestion"><p>{result.message}</p><Saved result={result} /></div>
   const when = s.start
     ? itemWhen({ id: result.item_id, ...s, repeat: 'once' } as unknown as PlanItem, session.today, session.timezone)
     : null
@@ -306,7 +349,7 @@ function SuggestionCard({ result, session, decision, onDecide }: {
     <p className="fb-if-then">{s.if_then}</p>
     {s.backup && <p className="small">Backup plan: {s.backup}</p>}
     {FIT_NOTE[s.fit] && <p className="muted small">{FIT_NOTE[s.fit]}</p>}
-    <Remember result={result} session={session} />
+    <Saved result={result} />
     {decision
       ? <p className="small" role="status">{decision === 'kept' ? 'Noted: you’ll try this.' : 'Skipped.'}</p>
       : <div className="rx-start">

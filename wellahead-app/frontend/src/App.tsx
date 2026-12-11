@@ -5,6 +5,7 @@ import { BaselinePanel } from './BaselinePanel'
 import { RecordsPanel } from './RecordsPanel'
 import { ReactiveView } from './reactive/ReactiveView'
 import { ProactiveView } from './proactive/ProactiveView'
+import { ProfileButton } from './feedback/preferences'
 
 type View = 'dashboard' | 'reactive' | 'proactive'
 const VIEWS: Record<string, View> = { '#back-on-track': 'reactive', '#look-ahead': 'proactive' }
@@ -114,6 +115,7 @@ export function App() {
           <a href="#look-ahead" aria-current={view === 'proactive' ? 'page' : undefined}>Look ahead</a>
         </nav>}
         {session?.mode === 'demo' && <span className="badge">Synthetic demo data</span>}
+        {session?.connected && <ProfileButton session={session} />}
         {session?.mode === 'live' && session.connected && permissions && <details className="connection">
           <summary className="badge">
             <span className={fullyConnected ? 'connection-dot' : 'connection-dot attention'} aria-hidden="true" />

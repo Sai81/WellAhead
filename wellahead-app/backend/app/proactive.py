@@ -339,13 +339,16 @@ def read_baselines(user: str, clock: Clock, scenario: str) -> dict:
     return baselines.baseline_settings(user, clock.today, mode=clock.mode, scenario=scenario)
 
 
-def _build_plan(context: dict, agent: ProactiveAgent) -> dict:
+def _build_plan(context: dict, agent: ProactiveAgent, user: str | None = None) -> dict:
     window = context["window"]
     start = dt.date.fromisoformat(window["start_date"])
     end = dt.date.fromisoformat(window["end_date"])
     items, dropped = validate_plan(
         agent.mitigation_plan(context), context["upcoming_calendar"], start, end
     )
+    if user:  # arrange by the student's saved timing preferences
+        items = feedback_prefs.arrange(items, feedback_prefs.list_preferences(user),
+                                       context.get("free_gaps", []), context["timezone"])
     return {
         "window": window,
         "calendar": context["upcoming_calendar"],
@@ -393,10 +396,10 @@ def look_ahead(user: str, body: LookAheadInput, clock: Clock, agent: ProactiveAg
         "upcoming_calendar": upcoming,
         "day_load": load,
         "signals": load_signals(load),
-        # Saved timing preferences: avoided times out, preferred times first.
-        "free_gaps": feedback_prefs.apply(
-            user, free_gaps(upcoming, clock.timezone, clock.now), clock.timezone),
-        "preferences": feedback_prefs.list_preferences(user),
+        "free_gaps": free_gaps(upcoming, clock.timezone, clock.now),
+        # Saved timing preferences, per activity (feedback_prefs.py): shown to the model, and
+        # used to arrange the plan in _build_plan.
+        "preferences": feedback_prefs.for_prompt(feedback_prefs.list_preferences(user)),
         "feedback": [],
     }
     result["day_load"] = load
@@ -424,7 +427,7 @@ def look_ahead(user: str, body: LookAheadInput, clock: Clock, agent: ProactiveAg
     # No feedback step (evaluation baseline): plan straight from the anticipations.
     context["planning_for"] = [a["id"] for a in anticipations]
     session_id = _save(user, clock.now, "planned", context)
-    plan = _build_plan(context, agent)
+    plan = _build_plan(context, agent, user)
     _update(user, session_id, context=context, plan=plan)
     return result | {"status": "plan", "session_id": session_id, "plan": plan}
 
@@ -471,7 +474,7 @@ def feedback(user: str, body: FeedbackInput, agent: ProactiveAgent) -> dict:
             "message": "Nothing to plan around, then. Run another look ahead whenever you like.",
         }
     context["planning_for"] = kept
-    plan = _build_plan(context, agent)
+    plan = _build_plan(context, agent, user)
     _update(user, body.session_id, status="planned", context=context, feedback=collected, plan=plan)
     return {"status": "plan", "plan": plan}
 

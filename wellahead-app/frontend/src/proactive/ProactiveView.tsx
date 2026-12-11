@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { Session } from '../api'
-import { TimingPreferences } from '../feedback/preferences'
+import { CheckIns } from '../feedback/CheckInCard'
 import '../feedback/feedback.css'
 import { useScheduleLoop } from '../feedback/useScheduleLoop'
 import { PlanCard } from '../reactive/PlanCard'
@@ -58,7 +58,7 @@ export function ProactiveView({ session }: { session: Session }) {
         <p className="muted small">Reads how booked your next few days are, says which of your routines could slip, and asks what you think before suggesting anything.</p>
         {session.assistant.mode === 'model' && <p className="rx-model-note small" role="note">
           The reasoning and suggestions are written with an AI model ({session.assistant.model} by {session.assistant.provider}).
-          Looking ahead sends it Your usual and goals, the times your calendar shows you as busy, and your saved timing preferences.
+          Looking ahead sends it Your usual and goals, the times your calendar shows you as busy, and your saved timing preferences for each activity.
           Your name, email and calendar event details are not included. If the model is unavailable, WellAhead uses its built-in rules instead.
         </p>}
         <label>Look ahead over
@@ -73,7 +73,6 @@ export function ProactiveView({ session }: { session: Session }) {
         </button>
       </section>
 
-      <TimingPreferences session={session} />
       {session.mode === 'demo' && <details className="panel rx-testing">
         <summary>Testing options</summary>
         <label className="rx-check">
@@ -132,6 +131,8 @@ export function ProactiveView({ session }: { session: Session }) {
 
       {loading && <p className="empty rx-loading" role="status"><span className="rx-spinner" aria-hidden="true" />{loading}</p>}
       <div ref={end} />
+      {/* The previous plan's check-in sits below this run; the plan started in this run waits for the next one. */}
+      <CheckIns session={session} refreshKey={state.phase} journey="proactive" exclude={state.sessionId} />
     </section>
   </div>
 }

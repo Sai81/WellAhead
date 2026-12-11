@@ -4,7 +4,7 @@ import {
   WINDOWS, type Metric, type ReferenceSettings, type RoutineMetric, type Session, type Window,
 } from './api'
 import { formatMetric } from './charts'
-import { LABELS, PERIOD, UNIT_NOUN, formatReading } from './metrics'
+import { LABELS, PERIOD, UNIT_NOUN } from './metrics'
 
 
 

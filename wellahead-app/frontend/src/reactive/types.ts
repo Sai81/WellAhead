@@ -1,9 +1,9 @@
 // Shapes returned by /api/v1/reactive/* (backend/app/reactive.py).
-import type { BusyCategory, Metric } from '../api'
+import type { BusyCategory, Metric, Unit } from '../api'
 
 export type Comparison = {
   metric: Metric
-  unit: 'steps' | 'minutes'
+  unit: Unit
   recent: number | null
   usual: number | null
   goal: number | null
@@ -17,6 +17,8 @@ export type Comparison = {
   total_days: number
   required_days: number
   daily: { date: string; value: number | null }[] // null = no record, never zero
+  /** Plain difference from the baseline, in the metric's own unit. */
+  shift: number | null
   history?: HistoryDay[] // start of Your usual to yesterday, for charts
   evidence_id: string
 }

@@ -37,7 +37,7 @@ export function ComparisonCard({ window, comparisons, context = [] }: {
   const rows = dates.map((day, index) => [
     formatDate(day.date, { weekday: 'short', month: 'short', day: 'numeric' }),
     ...aligned.map(item => {
-      const value = item.history[index]?.value
+      const value = item.history?.[index]?.value
       return value === null || value === undefined ? 'No record' : formatValue(item, value)
     }),
     PERIOD_LABELS[day.period],

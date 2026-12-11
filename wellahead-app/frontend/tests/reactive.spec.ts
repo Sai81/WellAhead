@@ -20,16 +20,16 @@ test('a flagged drop leads to a question, then a reviewed plan the student can s
 
   // Every flagged routine asks its own question and all of them have to be answered, so the
   // steps question is driven by hand and the rest take whichever option they list first.
-  const asked = page.getByRole('article').filter({ hasText: 'quick question' }).getByRole('group')
-  await expect(asked.first()).toBeVisible()
-  const steps_q = asked.first()
+  const questions = page.getByRole('article').filter({ hasText: 'quick question' }).getByRole('group')
+  await expect(questions.first()).toBeVisible()
+  const steps_q = questions.first()
   await steps_q.getByRole('button', { name: 'Something else' }).click()
   await expect(send).toBeDisabled() // "Something else" needs a few words
   await page.getByLabel('Tell us a little more').fill('Group project all week')
   await steps_q.getByRole('button', { name: 'Mostly sitting or studying' }).click()
-  const count = await asked.count()
+  const count = await questions.count()
   for (let index = 1; index < count; index++) {
-    await asked.nth(index).getByRole('button').first().click()
+    await questions.nth(index).getByRole('button').first().click()
   }
   await send.click()
 

@@ -11,8 +11,23 @@ from .contracts import (
 )
 from .db import transaction
 from .google_connection import clock, database, google_client
-from .google_health import get_active_zone_minutes, get_sleep, get_steps, verify_link
-from .provider import ACTIVITY_SCOPE, SLEEP_SCOPE, GoogleClient, ProviderError, scopes_of
+from .google_health import (
+    get_active_zone_minutes,
+    get_calories_out,
+    get_resting_hr,
+    get_sleep,
+    get_steps,
+    get_workout_minutes,
+    verify_link,
+)
+from .provider import (
+    ACTIVITY_SCOPE,
+    HEART_RATE_SCOPE,
+    SLEEP_SCOPE,
+    GoogleClient,
+    ProviderError,
+    scopes_of,
+)
 
 HEALTH_STREAMS: dict[Metric, str] = {"steps": ACTIVITY_SCOPE, "sleep": SLEEP_SCOPE}
 
@@ -29,9 +44,27 @@ FETCHES: tuple[
         ("active_zone_minutes",),
         lambda client, window: {"active_zone_minutes": get_active_zone_minutes(client, window)},
     ),
+    (
+        ACTIVITY_SCOPE,
+        ("workout_minutes",),
+        lambda client, window: {"workout_minutes": get_workout_minutes(client, window)},
+    ),
+    (
+        ACTIVITY_SCOPE,
+        ("calories_out",),
+        lambda client, window: {"calories_out": get_calories_out(client, window)},
+    ),
+    (
+        HEART_RATE_SCOPE,
+        ("resting_hr",),
+        lambda client, window: {"resting_hr": get_resting_hr(client, window)},
+    ),
 )
-# Context measures read from Google. Resting heart rate needs a scope the app doesn't request.
-LIVE_CONTEXT = ("bedtime", "wake_time", "active_zone_minutes")
+# Everything read from Google besides steps and sleep.
+LIVE_CONTEXT: tuple[Metric, ...] = (
+    "bedtime", "wake_time", "active_zone_minutes", "resting_hr", "workout_minutes",
+    "calories_out",
+)
 
 
 def date_keys(window: DateRange) -> list[str]:

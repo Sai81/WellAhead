@@ -6,8 +6,14 @@ import httpx
 SOURCE_FAMILY = "users/me/dataSourceFamilies/google-wearables"
 ACTIVITY_SCOPE = "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly"
 SLEEP_SCOPE = "https://www.googleapis.com/auth/googlehealth.sleep.readonly"
+# Resting heart rate. Optional: everything else works when the student leaves it unticked.
+HEART_RATE_SCOPE = (
+    "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly"
+)
 CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.freebusy"
-SCOPES = ("openid", ACTIVITY_SCOPE, SLEEP_SCOPE, CALENDAR_SCOPE)
+SCOPES = ("openid", ACTIVITY_SCOPE, SLEEP_SCOPE, HEART_RATE_SCOPE, CALENDAR_SCOPE)
+# The ones Google Health accepts on its own token (it rejects Calendar's).
+HEALTH_SCOPES = frozenset({ACTIVITY_SCOPE, SLEEP_SCOPE, HEART_RATE_SCOPE})
 
 
 class ProviderError(Exception):

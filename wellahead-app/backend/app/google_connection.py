@@ -10,6 +10,8 @@ from .oauth import OAuthService, TokenVault
 from .provider import (
     ACTIVITY_SCOPE,
     CALENDAR_SCOPE,
+    HEALTH_SCOPES,
+    HEART_RATE_SCOPE,
     SLEEP_SCOPE,
     GoogleClient,
     ProviderError,
@@ -128,7 +130,7 @@ def connection(user_id: str) -> dict:
 
 
 def capabilities(user_id: str | None) -> tuple[dict[str, bool], bool]:
-    empty = {"steps": False, "sleep": False, "calendar": False}
+    empty = {"steps": False, "sleep": False, "heart_rate": False, "calendar": False}
     if not user_id:
         return empty, False
     try:
@@ -139,6 +141,7 @@ def capabilities(user_id: str | None) -> tuple[dict[str, bool], bool]:
     return {
         "steps": ACTIVITY_SCOPE in scopes,
         "sleep": SLEEP_SCOPE in scopes,
+        "heart_rate": HEART_RATE_SCOPE in scopes,
         "calendar": CALENDAR_SCOPE in scopes,
     }, bool(token.get("refresh_token"))
 
@@ -148,7 +151,7 @@ def google_client(user_id: str, *, health_only: bool = False):
     link = connection(user_id)
     grant = vault().decrypt(link["encrypted_token"])
     granted_scopes = scopes_of(grant)
-    health_scopes = granted_scopes & {ACTIVITY_SCOPE, SLEEP_SCOPE}
+    health_scopes = granted_scopes & HEALTH_SCOPES
     # Google Health rejects Calendar scopes even when all required Health scopes are present.
     scoped = health_only and bool(health_scopes and granted_scopes - health_scopes - {"openid"})
 

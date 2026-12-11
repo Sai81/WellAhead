@@ -160,7 +160,7 @@ def create_app(overrides: dict | None = None) -> Flask:
             google_connection.capabilities(g.user_id)
             if g.mode == "live"
             else (
-                {"steps": True, "sleep": True, "calendar": True},
+                {"steps": True, "sleep": True, "heart_rate": True, "calendar": True},
                 False,
             )
         )

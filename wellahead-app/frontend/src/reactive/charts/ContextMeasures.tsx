@@ -86,7 +86,7 @@ export function ContextMeasures({ items }: { items: ContextMeasure[] }) {
           {item.usual !== null && <span> vs usual {show(item, item.usual)}</span>}
         </p>
         <Trend item={item} />
-        {item.metric === 'resting_hr' && <p className="muted small">Context only, never a health signal. From demo data: the app doesn’t request heart-rate access.</p>}
+        {item.metric === 'resting_hr' && <p className="muted small">Context only, never a health signal.</p>}
       </section>)}
     </div>
     <NumbersTable caption="Context measures each day" headers={['Date', ...items.map(i => i.label)]}

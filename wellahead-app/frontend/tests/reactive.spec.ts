@@ -75,7 +75,7 @@ test('a flagged drop leads to a question, then a reviewed plan the student can s
   await start.click()
   await expect(plan.getByRole('status')).toContainText('Plan started')
   await expect(plan.getByRole('status')).toContainText('Added 2 events to your demo calendar.')
-  await page.getByRole('link', { name: 'Dashboard' }).click()
+  await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Dashboard' }).click()
   const scheduled = page.getByRole('region', { name: 'Scheduled by WellAhead' })
   await expect(scheduled.getByRole('listitem')).toHaveCount(2)
 })

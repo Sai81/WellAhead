@@ -41,7 +41,10 @@ def test_the_check_in_compares_with_a_saved_goal_and_falls_back_to_usual(demo):
     assert compared["basis"] == "goal" and compared["baseline"] == steps["recent"]
     assert compared["usual"] == steps["usual"]  # the average itself is untouched
     assert compared["change"] == 0 and not compared["flagged"]
-    assert result["status"] == "no_change"
+    # Steps are settled, so the check-in stops asking about them. It doesn't fall silent: the
+    # other routines are compared on their own merits, and in these fixtures Active Zone
+    # Minutes are derived from the step count, so they are still down against their own usual.
+    assert "q_steps" not in {question["id"] for question in result["questions"]}
 
     # A higher goal: the question names the goal, not the average.
     demo.put(GOAL, headers=headers, json={"value": 9000})

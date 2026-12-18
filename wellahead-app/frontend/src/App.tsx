@@ -115,9 +115,25 @@ export function App() {
       <div className="topbar-inner">
         <a className="brand" href="/"><span className="brand-mark" aria-hidden="true" />WellAhead</a>
         {session?.connected && <nav className="view-nav" aria-label="Views">
-          <a href="#" aria-current={view === 'dashboard' ? 'page' : undefined}>Dashboard</a>
-          <a href="#back-on-track" aria-current={view === 'reactive' ? 'page' : undefined}>Back on track</a>
-          <a href="#look-ahead" aria-current={view === 'proactive' ? 'page' : undefined}>Look ahead</a>
+          <a href="#" aria-current={view === 'dashboard' ? 'page' : undefined}>
+            <svg className="view-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="3" width="7" height="7" rx="1.4" /><rect x="14" y="3" width="7" height="7" rx="1.4" />
+              <rect x="3" y="14" width="7" height="7" rx="1.4" /><rect x="14" y="14" width="7" height="7" rx="1.4" />
+            </svg>
+            Dashboard
+          </a>
+          <a href="#back-on-track" aria-current={view === 'reactive' ? 'page' : undefined}>
+            <svg className="view-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 11a9 9 0 1 1 2.6 6.4M3 11V5m0 6h6M12 7v5l3 2" />
+            </svg>
+            Back on track
+          </a>
+          <a href="#look-ahead" aria-current={view === 'proactive' ? 'page' : undefined}>
+            <svg className="view-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 10h18m-12 5h6m-3-3 3 3-3 3" />
+            </svg>
+            Look ahead
+          </a>
         </nav>}
         {session?.mode === 'demo' && session.connected &&
           <ScenarioPicker session={session} onChanged={() => setDataRevision(revision => revision + 1)} />}

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import './charts.css'
 
 export type Tone = 'accent' | 'context' | 'faint'
@@ -86,7 +86,7 @@ export function ColumnChart({ columns, lines = [], height = 140, xLabels, format
           {xLabels[c.key] && <text className="cx-tick" x={cx} y={height - 5} textAnchor="middle">{xLabels[c.key]}</text>}
           {/* Hit target: the whole band, taller than the bar, focusable for keyboard users. */}
           <rect className="cx-hit" x={left + band * i} y={top} width={band} height={plotH} tabIndex={0}
-            aria-label={c.tip} onMouseEnter={() => setActive(i)} onFocus={() => setActive(i)} onBlur={() => setActive(null)} />
+            aria-label={c.tip} onMouseEnter={() => setActive(i)} onClick={() => setActive(i)} onFocus={() => setActive(i)} onBlur={() => setActive(null)} />
         </g>
       })}
 
@@ -96,7 +96,7 @@ export function ColumnChart({ columns, lines = [], height = 140, xLabels, format
       </g>)}
     </svg>}
     {tip && active !== null && <div className="cx-tip" role="status"
-      style={{ left: Math.min(Math.max(left + band * active + band / 2, 70), width - 70), top: 0 }}>
+      style={{ '--cx-tip-x': `${Math.min(Math.max(left + band * active + band / 2, 70), width - 70)}px` } as CSSProperties}>
       {tip.tip}
     </div>}
   </div>

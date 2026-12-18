@@ -184,6 +184,7 @@ export function BusyStack({ busy, from, days, timeZone, label = 'day', showEveni
               className={`stack-slice cat-fill--${slice.id}${hover && !(hover.column === index && hover.slice === slice.id) ? ' is-dim' : ''}`}
               style={{ height: `${(slice.minutes / PLANNABLE) * 100}%` }}
               onMouseEnter={() => setHover({ column: index, slice: slice.id })}
+              onClick={() => setHover({ column: index, slice: slice.id })}
               onMouseLeave={() => setHover(null)} />)}
           </div>
           <span className="stack-label">{label === 'weekday' ? formatDate(column.date, { weekday: 'short' }) : column.label}</span>
@@ -200,9 +201,9 @@ export function BusyStack({ busy, from, days, timeZone, label = 'day', showEveni
     </p>}
     <p className="muted small">
       {present.length
-        ? `Hover a block for its time. WellAhead sees that time is booked, never what ${scheduled ? 'your other events are' : 'it is'} called.`
+        ? `Tap or hover a block for its time. WellAhead sees that time is booked, never what ${scheduled ? 'your other events are' : 'it is'} called.`
         : 'Your calendar returns busy times only, so blocks are not split by kind here.'}
-      {scheduled && ' Striped blocks are activities WellAhead added; hover one for its name.'}
+      {scheduled && ' Striped blocks are activities WellAhead added. Tap or hover for the name.'}
     </p>
   </>
 }

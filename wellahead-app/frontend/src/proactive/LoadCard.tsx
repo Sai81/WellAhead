@@ -97,7 +97,7 @@ export function LoadCard({ window, load, signals, calendar, timezone }: {
               </span>}
             </div>}
 
-            <div className="rx-cal" style={{ gridTemplateColumns: `repeat(${load.length}, minmax(0, 1fr))` }}>
+            <div className={`rx-cal${load.length > 7 ? ' rx-cal--long' : ''}`} style={{ gridTemplateColumns: `repeat(${load.length}, minmax(0, 1fr))` }}>
               {load.map((day, column) => {
                 const label = tag(day.date, signals)
                 const booked = day.busy_minutes ? `${formatMinutes(day.busy_minutes)} booked` : 'nothing booked'
@@ -124,11 +124,13 @@ export function LoadCard({ window, load, signals, calendar, timezone }: {
                         className={`rx-cal-block${kind ? ` cat-fill--${kind}` : ''}${on ? ' is-on' : ''}${dim}`}
                         style={{ top: `${(start - FIRST_HOUR) / span * 100}%`, height: `${(end - start) / span * 100}%` }}
                         onMouseEnter={() => setHovered({ day: day.date, start: block.start, block, column })}
+                        onClick={() => setHovered({ day: day.date, start: block.start, block, column })}
                         onMouseLeave={() => setHovered(null)} />
                     })}
                   </div>
                   <span className={label ? 'rx-cal-label rx-busy' : 'rx-cal-label'}>
-                    {formatDate(day.date, { weekday: 'short' })}
+                    <span className="rx-cal-weekday">{formatDate(day.date, { weekday: 'short' })}</span>
+                    <span className="rx-cal-date">{formatDate(day.date, { day: 'numeric' })}</span>
                   </span>
                 </div>
               })}
@@ -136,6 +138,7 @@ export function LoadCard({ window, load, signals, calendar, timezone }: {
           </div>
 
           <p className="muted small">
+            <span className="mobile-chart-hint">Tap a block for details. </span>
             Blocks sit where they fall between 8 AM and 10 PM{present.length > 0 ? ', coloured by what kind of commitment they are' : ''}.
             {' '}Open time is what’s left between 8 AM and 8 PM, so it says how much room there is to
             add something — not that you are free.

@@ -49,6 +49,7 @@ export function ComparisonCard({ window, comparisons, context = [] }: {
         {formatDate(window.start_date)} – {formatDate(offsetDate(window.end_date, -1))} compared with Your usual, or your goal where you set one
       </p>
     </div>
+    <p className="mobile-swipe-hint">Swipe for more routines <span aria-hidden="true">→</span></p>
     <div className="rx-metrics" role="group" aria-label="Every routine, scroll for more"
       tabIndex={0}>
       {shown.map(item => {

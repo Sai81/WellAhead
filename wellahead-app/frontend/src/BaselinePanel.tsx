@@ -123,9 +123,8 @@ export function BaselinePanel({ session, healthRevision, days, onDays }: {
       <div>
         <h2 id="baselines-title">Baselines and goals</h2>
         <p className="muted small">
-          Your usual is the average of the last {days} recorded days. The goal is yours to set;
-          when you set one, Back on track and Look ahead compare with it instead.
-          Both also use the window you pick here.
+          Your usual averages the last {days} recorded days.
+          Both check-ins use this window and compare with your goal when you set one.
         </p>
       </div>
       <div className="window-toggle" role="group" aria-label="Reference window">
@@ -138,6 +137,7 @@ export function BaselinePanel({ session, healthRevision, days, onDays }: {
     </p>}
     {error && <p role="alert">{error}</p>}
     {!settings && !error && <p role="status">Loading baselines…</p>}
+    {settings && <p className="mobile-swipe-hint">Swipe for more metrics <span aria-hidden="true">→</span></p>}
     {settings && <div className="baseline-scroll" tabIndex={0} role="region" aria-label="Baselines">
       {settings.metrics.map(item => <Baseline key={item.metric} item={item} session={session} />)}
     </div>}

@@ -101,6 +101,7 @@ export function RecordsPanel({ health, timezone, loadFailed }: {
           {metric.name} refresh failed ({health.streams[metric.id]?.error_code}).
         </p>,
       )}
+      <p className="mobile-swipe-hint">Swipe for more trends <span aria-hidden="true">→</span></p>
       <div className="trend-scroll" tabIndex={0} role="region" aria-label="Daily trends">
         {METRICS.map(metric => <Trend key={metric.id} name={metric.name} metric={metric.id}
           unit={health.units[metric.id]} dates={dates}

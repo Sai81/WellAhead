@@ -85,7 +85,11 @@ export const UNIT_NOUN: Record<Unit, string> = {
 
 /** Axis ticks are shorter than a full reading: an hour mark, a thousands mark, or the number. */
 export function formatTick(value: number, unit: Unit): string {
-  if (unit === 'minutes' || unit === 'clock_minutes') return `${Math.round(value / 60)}h`
+  if (unit === 'minutes') {
+    if (value < 60 || value % 60 !== 0) return `${Math.round(value)}m`
+    return `${value / 60}h`
+  }
+  if (unit === 'clock_minutes') return `${Math.round(value / 60)}h`
   if (unit === 'steps' || unit === 'kcal') {
     return value >= 1000 ? `${Math.round(value / 100) / 10}k` : String(Math.round(value))
   }

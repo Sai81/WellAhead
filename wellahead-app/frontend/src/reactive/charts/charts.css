@@ -28,7 +28,7 @@
 .cx-ref-muted text { fill: var(--muted); }
 
 .cx-tip {
-  position: absolute; transform: translate(-50%, -100%); pointer-events: none; z-index: 2;
+  position: absolute; left: var(--cx-tip-x); top: 0; transform: translate(-50%, -100%); pointer-events: none; z-index: 2;
   padding: .3rem .5rem; border-radius: .4rem; background: var(--ink); color: #fff;
   font-size: .75rem; white-space: nowrap; box-shadow: 0 2px 8px rgba(23, 47, 41, .18);
 }

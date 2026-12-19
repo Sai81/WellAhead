@@ -1,6 +1,8 @@
-# WellAhead Flask and React foundation
+# WellAhead app: developer notes
 
-The shared app reads daily steps and main sleep from Google Health, reads busy periods from the primary Google Calendar, and stores each user's personal goals in SQLite. The dashboard shows recent records, a reference value called **Your usual**, editable goals that both journeys compare against when set, and calendar availability. The reactive and proactive journeys will build on these [integration contracts](docs/integration-contracts.md).
+For an overview, setup for all three modes, and testing steps, start with the [main README](../README.md) and [TESTING.md](../TESTING.md). This page has developer detail.
+
+The app reads eight daily measures from Google Health (Fitbit), reads busy periods from the primary Google Calendar, and stores goals, check-ins, plans and feedback in SQLite. The dashboard shows recent records, a reference value called **Your usual**, editable goals that both journeys compare against when set, and calendar availability. The journeys share these [integration contracts](docs/integration-contracts.md).
 
 ## Run locally
 
@@ -12,7 +14,7 @@ make setup
 
 In separate terminals, run `make dev-api` and `make dev-web`. Open [the dashboard](http://localhost:5173). By default the app runs with labeled synthetic data. To show a particular kind of disruption, open the **Synthetic demo data** menu at the top right and pick a scenario (exam crunch, back-to-back week, watch left off, under the weather, late nights out, or a steady week). Every page switches to it, and the menu says what each journey should surface. You can edit and reset a goal or look up a date range in Calendar availability. Local databases live under the ignored `var/` directory.
 
-In demo mode, review a plan in **Back on track** or **Look ahead**, then start it to book its timed activities. Find them under **Scheduled by WellAhead** on the dashboard. They also count as busy time in later demo runs. Flexible suggestions stay in the plan. Live Google Calendar access is read-only.
+In demo mode, review a plan in **Back on track** or **Look ahead**, then start it to book its timed activities. Find them under **Proposed by WellAhead** on the dashboard. They also count as busy time in later demo runs. Flexible suggestions stay in the plan. Live Google Calendar access is read-only.
 
 ```sh
 make lint test build

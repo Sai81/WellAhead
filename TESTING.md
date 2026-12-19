@@ -13,21 +13,21 @@ Pick a scenario from the **Synthetic demo data** menu at the top right. Every pa
 
 ## 2. Back on track, scenario by scenario
 
-On **Back on track**, keep "Look back over" at 7 days, select **Run check-in**, choose the answers below, and select **Send answers**. Each check-in shows the comparison charts, the calendar for the same days, then the questions and the plan.
+On **Back on track**, keep "Look back over" at 7 days, select **Run check-in**, choose the answers below, and select **Send answers**. Answer every displayed question before submitting. At most three questions are selected from the flagged measures, so their order and which secondary measures are asked about may vary with the date. For any additional routine question not covered in the table, select the first applicable option. Each check-in shows the comparison charts, the calendar for the same days, then the questions and the plan.
 
 | Scenario | Flagged | Answers to choose | Expected plan |
 | --- | --- | --- | --- |
-| Exam crunch | Main sleep (about 1h 24m shorter), Fell asleep at (about 1h 30m later), Active Zone Minutes, Workout | "Late-night work or study", "Late-night work or study", "No time for it" | **Stop late-night work 30 minutes earlier** |
+| Exam crunch | Main sleep (about 1h 24m shorter), Fell asleep at (about 1h 30m later), Active Zone Minutes, Workout | "Late-night work or study" for sleep or bedtime; "No time for it" for activity | **Stop late-night work 30 minutes earlier** |
 | Exam crunch | Same | Choose "Couldn't wind down" for the sleep questions | **20-minute screens-off wind-down before bed** |
 | Late nights out | Main sleep, Fell asleep at, Workout | "Late plans with friends" for the sleep questions | **Pick one night to head home earlier** |
 | Back-to-back week | Daily steps (about 5,750 vs 8,560), Active Zone Minutes, Workout | "Mostly sitting or studying", "No time for it", "No time for it" | Two **15-minute walk between study blocks** items at specific times in free gaps |
-| Watch left off | Daily steps, with "3 days have no record" in the question | "Watch was off or charging" for the steps question | **Keep your watch on from morning to evening**, with no push to walk more, because the drop may be missing data |
+| Watch left off | Daily steps, with "3 days have no record" in the question; activity metrics may also flag | "Watch was off or charging" for the steps question; answer other questions as shown | **Keep your watch on from morning to evening**, with no push to walk more, because the drop may be missing data |
 | Under the weather | Daily steps (far down), Main sleep (longer), Resting heart rate (up), and others | "Feeling unwell" on any question | No plan. A message says feeling unwell matters more than targets and suggests campus health services or a clinician |
 | Steady week | Nothing | None | "Your routines are on track with your baselines. Nothing to change right now." |
 
 Things to check in every scenario:
 
-- Every question offers "Feeling unwell" and "Something else".
+- Questions offer context-specific answer choices and a "Something else" option. Questions about lower activity or sleep also allow the student to report feeling unwell.
 - Timed plan items never overlap a busy block on the calendar shown above them, and all fall in the next three days between 8 AM and 8 PM.
 - **Show the numbers** under the charts lists the daily values behind each comparison. Days with no record are left out of the averages rather than counted as zero (see Watch left off).
 
@@ -75,7 +75,7 @@ Example free-text answers to try with Claude, after choosing "Something else": `
 
 ## 8. Sample data and the Claude prompts
 
-**Sample data.** All demo data is synthetic, and no real person's data is included. The scenarios in the menu are generated around today's date by `backend/app/scenarios.py`. A second dataset in `wellahead-app/demo-data/` tells one student's eight-week story (a midterm, Thanksgiving travel, internship interviews and a cold) as CSV, calendar (`.ics`) and JSON files, and `demo-data/README.md` explains each episode. To run the app on it, add these two lines to `wellahead-app/.env`, restart the backend, and pick **Default sample data** in the menu (a chosen scenario takes priority over this dataset):
+**Sample data.** All demo data is synthetic, and no real person's data is included. The scenarios in the menu are generated around today's date by `backend/app/scenarios.py`. A second dataset in `wellahead-app/demo-data/` tells one student's eight-week story (a midterm, Thanksgiving travel, internship interviews and a cold) as CSV, calendar (`.ics`) and JSON files, and `demo-data/README.md` explains each episode. To run the app on it, add these two lines to `wellahead-app/.env`, restart the backend, and pick **Semester dataset (dates from .env)** in the menu (a chosen scenario takes priority over this dataset):
 
 ```bash
 WELLAHEAD_DEMO_DATA=demo-data/wellahead_demo_data.json
@@ -115,9 +115,54 @@ sqlite3 var/demo.db ".schema health_days"
 
 Each check-in is one row: `context` holds the flagged changes, busy times, free gaps, questions and preferences as JSON, `answers` holds the answers, and `plan` holds the plan items with the evidence behind each. A check-in that hit the safety exit has status `safety` and no plan. In demo mode the daily health values come from the synthetic data generator, so `health_days` stays empty; in live mode it holds one row per user, measure and day.
 
+Run the following three example queries after completing the walkthrough in section 4. They use the demo database and require no Fitbit account. Open it with `sqlite3 -header -column var/demo.db`, then paste each SQL query and use `.quit` when finished.
+
+**Health and calendar evidence used in the same reactive check-in**
+
+```sql
+SELECT substr(s.id, 1, 8) AS session,
+       json_extract(c.value, '$.metric') AS metric,
+       json_extract(c.value, '$.baseline') AS baseline,
+       json_extract(c.value, '$.recent') AS recent,
+       json_extract(s.context, '$.past_calendar.status') AS calendar_status,
+       json_array_length(s.context, '$.past_calendar.days') AS calendar_days
+FROM reactive_sessions AS s, json_each(s.context, '$.comparisons') AS c
+WHERE json_extract(c.value, '$.flagged') = 1
+ORDER BY s.created_at DESC, metric;
+```
+
+This lists the flagged metrics, baseline and recent values, and past calendar availability captured alongside the health evidence.
+
+**Plan items actually booked into the demo calendar**
+
+```sql
+SELECT substr(e.session_id, 1, 8) AS session, e.title,
+       datetime(e.starts_at, 'unixepoch') AS starts_utc,
+       datetime(e.ends_at, 'unixepoch') AS ends_utc,
+       COALESCE(r.status, p.status) AS plan_status
+FROM demo_calendar_events AS e
+LEFT JOIN reactive_sessions AS r
+  ON r.id = e.session_id AND r.user_id = e.user_id
+LEFT JOIN proactive_sessions AS p
+  ON p.id = e.session_id AND p.user_id = e.user_id
+ORDER BY e.starts_at;
+```
+
+Expected after starting a timed plan: one row per booked activity, with `plan_status` equal to `started`.
+
+**Preferences learned or saved by the feedback loop**
+
+```sql
+SELECT activity_label, time_window, days, stance, source
+FROM activity_preferences
+ORDER BY activity_label, days, time_window;
+```
+
+Expected after saving a recurring timing preference: a row describing the activity, preferred or avoided part of the day, applicable days and how the preference was obtained. If no preference has been saved, this query returns no rows. The table structure and the equivalent live baseline SQL are documented in [NOTES.md](NOTES.md#data-model).
+
 ## 10. Automated tests
 
-See [Automated tests](README.md#automated-tests) in the README. The test command should report 181 passed.
+See [Automated tests](README.md#automated-tests) in the README. The test command should report 183 passed, including protection against starting a timed plan when the latest calendar read fails.
 
 ## 11. Live mode (Mode 3)
 

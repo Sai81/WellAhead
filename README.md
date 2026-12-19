@@ -9,13 +9,13 @@ Team: Emily Ta, Neal Prakash, Pramika Garg, Sai Srivatsa, Sreya Chakraborty (COM
 - **Code and configuration:** `wellahead-app/` (backend, frontend, database migrations, tests, synthetic sample data) and the settings template `wellahead-app/.env.example`. The repository is also public on GitHub: <https://github.com/Sai81/WellAhead>.
 - **This README:** overview, then setup and running instructions for all three modes.
 - **[TESTING.md](TESTING.md):** example inputs and what to expect, scenario by scenario, plus the sample data and the Claude prompts.
-- **[NOTES.md](NOTES.md):** what is implemented, simulated or planned, known limitations and external dependencies.
+- **[NOTES.md](NOTES.md):** what is implemented, simulated or planned, known limitations, external dependencies and the [SQLite data model](NOTES.md#data-model).
 
 ## What it does
 
 WellAhead has two journeys and a feedback loop:
 
-- **Back on track** compares the last 3 to 7 days with the student's usual (the average of the 14 days before) or a goal they set. It flags measures that moved past a threshold, asks up to three multiple-choice follow-up questions, and then proposes a small 3-day plan that avoids every busy time.
+- **Back on track** compares the last 3 to 7 days with the student's usual (a selectable 7- or 14-day reference window ending before the most recent week) or a goal they set. It flags measures that moved past a threshold, asks up to three multiple-choice follow-up questions, and then proposes a small 3-day plan that avoids known busy times.
 - **Look ahead** reads the next 3 to 14 days of the calendar, marks heavy, squeezed, late and early days, says which routines could slip, asks whether the student agrees, and proposes a small plan before the busy stretch.
 - **After a plan**, a short check-in records what was done, skipped or didn't fit, and saves timing preferences that shape the next plan. Any plan item can be marked "Doesn't fit" to get a new time.
 
@@ -32,9 +32,11 @@ The app's own code decides every fact: thresholds, free times, calendar conflict
 | Calendar | Google Calendar free/busy API: busy times only, never event details |
 | Sign-in | Google OAuth 2.0 (Authlib); tokens encrypted with Fernet |
 | Language model (optional) | Claude Opus 5.5 through the Anthropic Python SDK |
-| Tests | 181 pytest backend tests, Playwright browser tests |
+| Tests | 183 pytest backend tests, 24 Playwright browser tests |
 
 Key backend files: `reactive.py` (Back on track), `proactive.py` (Look ahead), `schedule_feedback.py` ("Doesn't fit"), `checkin.py` and `checkin_coach.py` (after-plan check-in), `health.py` and `google_health.py` (Fitbit), `calendar.py` (busy times), `llm.py` (Claude client), `db.py` and `migrations/` (database).
+
+The [data model](NOTES.md#data-model) describes the normalized health time series, calendar and journey records, preference storage and the reference baseline query. The [database inspection examples](TESTING.md#9-inspecting-the-database) work in demo mode.
 
 ## Three ways to run it
 
@@ -232,7 +234,7 @@ From `wellahead-app/`:
 WELLAHEAD_MODE=demo WELLAHEAD_ASSISTANT=rules make test
 ```
 
-This runs the 181 backend tests against a temporary database, with simulated Google and Claude responses, so it makes no network calls. The two settings at the start override a live or Claude `.env`, which would otherwise make some tests fail; with no `.env` or the unchanged example, plain `make test` works too. The browser tests need Playwright's Chromium once:
+This runs the 183 backend tests against a temporary database, with simulated Google and Claude responses, so it makes no network calls. The two settings at the start override a live or Claude `.env`, which would otherwise make some tests fail; with no `.env` or the unchanged example, plain `make test` works too. The browser tests need Playwright's Chromium once:
 
 ```bash
 cd frontend && npx playwright install chromium && cd .. && make e2e

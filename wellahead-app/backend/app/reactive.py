@@ -768,6 +768,12 @@ def activate_plan(
     user: str, session_id: str, plan: dict, fresh: dict, clock: Clock,
 ) -> dict:
     """Start the reviewed plan and book its timed demo items in one transaction."""
+    if fresh["days"] is None and any(item["start"] for item in plan["items"]):
+        raise ReactiveError(
+            "calendar_unavailable",
+            "Your calendar couldn’t be checked. Try starting the plan again when it is available.",
+            503,
+        )
     start_date = dt.date.fromisoformat(plan["window"]["start_date"])
     end_date = dt.date.fromisoformat(plan["window"]["end_date"])
     window = CalendarRange(start_date=start_date, end_date=end_date, timezone=clock.timezone)

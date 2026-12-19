@@ -2,8 +2,11 @@
 
 import sqlite3
 
+import pytest
+from conftest import csrf_headers
 from test_schedule_feedback import answer, ask, browser_with, pick, planned  # noqa: F401
 
+from app import proactive, reactive
 from app.db import MIGRATIONS, migrate
 
 REACTIVE = "/api/v1/reactive"
@@ -33,6 +36,49 @@ def test_the_new_time_is_booked_and_later_loops_avoid_it(browser_with, tmp_path)
     again = client.post(f"{REACTIVE}/start", headers=headers, json={"session_id": session_id})
     assert reply.status_code == 200
     assert again.json["status"] == "started", again.json
+
+
+@pytest.mark.parametrize(
+    ("journey", "endpoint", "settings", "module"),
+    [
+        ("reactive", "diagnose", {"clarify": False}, reactive),
+        ("proactive", "look-ahead", {"collect_feedback": False}, proactive),
+    ],
+)
+def test_timed_plan_can_be_retried_after_calendar_read_fails(
+    demo, monkeypatch, journey, endpoint, settings, module,
+):
+    headers = csrf_headers(demo)
+    route = f"/api/v1/{journey}"
+    planned_response = demo.post(
+        f"{route}/{endpoint}", headers=headers, json={"n_days": 7, **settings},
+    ).json
+    assert any(item["start"] for item in planned_response["plan"]["items"])
+    session_id = planned_response["session_id"]
+    db_path = demo.application.config["DATABASE"]
+    real_read = module.read_calendar
+
+    def unavailable(*args):
+        return real_read(*args) | {"status": "unavailable", "busy": None,
+                                   "error_code": "calendar_unavailable"}
+
+    with monkeypatch.context() as patch:
+        patch.setattr(module, "read_calendar", unavailable)
+        response = demo.post(f"{route}/start", headers=headers, json={"session_id": session_id})
+        assert response.status_code == 503
+        assert response.json["error"]["code"] == "calendar_unavailable"
+
+    with sqlite3.connect(db_path) as db:
+        status, started = db.execute(
+            f"SELECT status, started_at FROM {journey}_sessions WHERE id = ?", (session_id,),
+        ).fetchone()
+        assert (status, started) == ("planned", None)
+    assert booked(db_path) == {}
+
+    response = demo.post(f"{route}/start", headers=headers, json={"session_id": session_id})
+    assert response.status_code == 200
+    assert response.json["status"] == "started"
+    assert booked(db_path)
 
 
 def database_from_the_booking_branch(path):
